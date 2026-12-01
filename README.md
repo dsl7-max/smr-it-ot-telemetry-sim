@@ -1,5 +1,7 @@
 # Citadel — End-to-End IT/OT Simulation Sandbox
 
+[![CI: tests, plant container smoke test & digest-pinned publish](https://github.com/dsl7-max/smr-it-ot-telemetry-sim/actions/workflows/deploy.yml/badge.svg?branch=main&event=push)](https://github.com/dsl7-max/smr-it-ot-telemetry-sim/actions/workflows/deploy.yml?query=branch%3Amain+event%3Apush)
+
 A 4-PC portfolio lab that simulates a helium-cooled reactor plant and moves its telemetry up the Purdue Model — field protocols (**Modbus TCP**, **OPC UA**) → operator HMI (**FactoryTalk Optix**) → **MQTT** → across a **Level 3.5 firewall** → **TimescaleDB + Grafana** — with zero-touch `git push` deployment to every node.
 
 ```mermaid
