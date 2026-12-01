@@ -39,6 +39,7 @@
 - [ ] **US-406** *(carried from Sprint 1 US-104/US-105)* **PC #4 dual-NIC jump-host deployment + live network verification.** PCs #2/#3 are air-gapped and cannot host runners, so PC #4 is the single deploy point (see `docs/network.md` §6):
   - [ ] Apply `deploy/setup-firewall.ps1` on PC #2 (`Plant`), PC #3 (`ControlRoom`), PC #4 (`EnterpriseIT`); `-VerifyOnly` all PASS
   - [ ] Run and record the `docs/network.md` §7 verification matrix (incl. negative checks PC #4 ↛ PC #2, host and in-container)
+  - [x] Public repo + self-hosted runner guard: **Settings → Actions → General → "Require approval for all outside collaborators"** enabled for fork PR workflows (2026-11-30); repo stays public by choice, so the `deploy` job must keep skipping `pull_request` events and running only on `main`
   - [ ] Register **one** self-hosted runner on PC #4 (`self-hosted, windows, enterprise-it`) as a Windows service with Docker access
   - [ ] OpenSSH Server on PC #2/#3 (key-only auth, `citadel` user); runner's `~/.ssh/config` with `ProxyJump citadel-hmi` for `citadel-plant`
   - [ ] Decide Docker on PC #2/#3: Docker Desktop + auto-login vs. Docker Engine in WSL (headless)
