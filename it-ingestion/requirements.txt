@@ -1,0 +1,4 @@
+# IT ingestion runtime (PC #4). Exact pins; full transitive lock in ../constraints.txt.
+-c ../constraints.txt
+aiomqtt==2.5.1
+psycopg[binary]==3.3.9

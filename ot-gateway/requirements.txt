@@ -1,0 +1,4 @@
+# OT gateway runtime (PC #3). Exact pins; full transitive lock in ../constraints.txt.
+-c ../constraints.txt
+asyncua==2.1.0
+aiomqtt==2.5.1

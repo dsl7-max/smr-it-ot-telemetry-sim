@@ -71,8 +71,8 @@ flowchart LR
 | F4 | PC #1 `192.168.1.177` | PC #4 `192.168.1.244` | 5432/TCP | SQL from dev box | Allow | PC #4 inbound rule |
 | F5 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 1883/TCP | MQTT subscribe (L3.5 data conduit) | Allow | PC #3 inbound rule |
 | F6 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 22/TCP | Deploy via SSH (Docker remote) | Allow | PC #3 inbound rule |
-| F7 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 502/TCP | Modbus TCP poll (OT gateway) | Allow | PC #2 inbound rule |
-| F8 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 4840/TCP | OPC UA (FactoryTalk Optix) | Allow | PC #2 inbound rule |
+| F7 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 502/TCP | Modbus TCP (`plant_probe`, legacy polling) | Allow | PC #2 inbound rule |
+| F8 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 4840/TCP | OPC UA (FactoryTalk Optix + OT gateway subscription) | Allow | PC #2 inbound rule |
 | F9 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 22/TCP | Deploy hop (SSH ProxyJump from PC #4) | Allow | PC #2 inbound rule |
 | X1 | PC #4 `10.10.0.30` | PC #2 `10.10.0.10` | **any** | L4 must never reach L0–1 | **Block** | PC #4 outbound + PC #2 inbound |
 | X2 | PC #2 `10.10.0.10` | PC #4 `10.10.0.30` | **any** | L0–1 must never reach L4 | **Block** | PC #2 outbound + PC #4 inbound |

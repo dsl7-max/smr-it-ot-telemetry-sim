@@ -31,8 +31,23 @@ jobs:
           ruff format --check .
       - name: Type check (mypy --strict)
         run: mypy
+      # Sprint 3: real TimescaleDB + Mosquitto for the schema and gateway live tests.
+      # Images come from the compose files, so tests use exactly the digest-pinned versions we deploy.
+      - name: Start test services (TimescaleDB, Mosquitto)
+        run: |
+          set -eu
+          tsdb="$(grep -o 'timescale/timescaledb:[^ ]*' deploy/docker-compose.enterprise-it.yml)"
+          mqtt="$(grep -o 'eclipse-mosquitto:[^ ]*' deploy/docker-compose.control-room.yml)"
+          docker run -d --name test-tsdb -e POSTGRES_PASSWORD=test -p 55432:5432 "$tsdb"
+          docker run -d --name test-mqtt -p 51883:1883 "$mqtt" mosquitto -c /mosquitto-no-auth.conf
+          for i in $(seq 1 60); do docker exec test-tsdb pg_isready -U postgres -h 127.0.0.1 && break; sleep 2; done
+          docker exec test-tsdb pg_isready -U postgres -h 127.0.0.1
       - name: Run pytest
         run: pytest -q
+        env:
+          CITADEL_TEST_DB_DSN: postgresql://postgres:test@127.0.0.1:55432/postgres
+          MQTT_TEST_HOST: 127.0.0.1
+          MQTT_TEST_PORT: "51883"
       # US-204: build the plant image from the real compose file and smoke-test the running container.
       - name: Build and start plant container
         run: docker compose -f deploy/docker-compose.plant.yml up -d --build --wait --wait-timeout 90
