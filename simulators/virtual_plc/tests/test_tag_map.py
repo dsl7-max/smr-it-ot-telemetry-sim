@@ -24,6 +24,7 @@ DOC = Path(__file__).resolve().parents[3] / "docs" / "tag-map.md"
 
 # --- scaling -----------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     ("value", "scale"),
     [(0.0, 10), (750.3, 10), (70.12, 100), (1.5, 100), (0.2, 100), (100.0, 10), (-12.3, 10), (32767, 1)],
@@ -62,6 +63,7 @@ def test_register_point_validation() -> None:
 
 
 # --- map integrity -------------------------------------------------------------------------
+
 
 def test_every_plant_tag_is_mapped_once() -> None:
     mapped = [p.tag for p in INPUT_REGISTERS if p.tag != PLC_HEARTBEAT_COUNT]

@@ -39,7 +39,6 @@ from simulators.virtual_plc.tag_map import (
     VAULT_FOLDER,
     RegisterPoint,
     decode_int16,
-    point_by_tag,
 )
 
 DEFAULT_HOST = "localhost"
@@ -115,8 +114,15 @@ def compare(modbus: Snapshot | None, opcua: Snapshot | None) -> list[Row]:
         rows.append(Row(point.tag, point.unit, mb, oc, ok))
     mb_fault = modbus.fault if modbus else None
     oc_fault = opcua.fault if opcua else None
-    rows.append(Row(FAULT_TRIGGER, "bool", mb_fault, oc_fault,
-                    None if mb_fault is None or oc_fault is None else mb_fault == oc_fault))
+    rows.append(
+        Row(
+            FAULT_TRIGGER,
+            "bool",
+            mb_fault,
+            oc_fault,
+            None if mb_fault is None or oc_fault is None else mb_fault == oc_fault,
+        )
+    )
     return rows
 
 
@@ -147,7 +153,7 @@ def format_table(rows: Sequence[Row], header: str) -> str:
     aligns = ("<", "<", ">", ">", "^")
     lines = [header]
     for n, line in enumerate(table):
-        lines.append("  ".join(f"{cell:{a}{w}}" for cell, a, w in zip(line, aligns, widths)).rstrip())
+        lines.append("  ".join(f"{cell:{a}{w}}" for cell, a, w in zip(line, aligns, widths, strict=True)).rstrip())
         if n == 0:
             lines.append("  ".join("-" * w for w in widths))
     return "\n".join(lines)
@@ -174,10 +180,10 @@ async def read_opcua(client: Client, ns: int) -> tuple[Snapshot, list[datetime |
     """One Read request for all tags; returns the snapshot and the input tags' SourceTimestamps."""
     nodes = [client.get_node(ua.NodeId(tag, ns)) for tag in PROBE_TAGS]
     data_values = await client.read_attributes(nodes, ua.AttributeIds.Value)
-    for tag, dv in zip(PROBE_TAGS, data_values):
+    for tag, dv in zip(PROBE_TAGS, data_values, strict=True):
         if dv.StatusCode is not None and not dv.StatusCode.is_good():
             raise ProbeError(f"OPC UA read of {tag} failed: {dv.StatusCode}")
-    by_tag = dict(zip(PROBE_TAGS, data_values))
+    by_tag = dict(zip(PROBE_TAGS, data_values, strict=True))
     values = {tag: float(by_tag[tag].Value.Value) for tag in INPUT_TAGS}
     stamps = [by_tag[tag].SourceTimestamp for tag in INPUT_TAGS]
     return Snapshot("opcua", values, bool(by_tag[FAULT_TRIGGER].Value.Value)), stamps
@@ -250,7 +256,7 @@ async def probe(config: ProbeConfig) -> tuple[int, str]:
             opc.session_timeout = SESSION_TIMEOUT_MS
             try:
                 await opc.connect()
-            except (OSError, asyncio.TimeoutError, ua.UaError) as exc:
+            except (TimeoutError, OSError, ua.UaError) as exc:
                 opc = None
                 raise ProbeError(f"OPC UA {config.opcua_endpoint} unreachable: {exc!r}") from exc
             ns = await opc.get_namespace_index(OPCUA_NAMESPACE_URI)
@@ -261,13 +267,22 @@ async def probe(config: ProbeConfig) -> tuple[int, str]:
         modbus, opcua, aligned = await aligned_read(mb, opc, ns, config.attempts)
         rows = compare(modbus, opcua)
         if modbus and opcua:
-            scan = (f"same scan, heartbeat {modbus.heartbeat}" if aligned
-                    else f"NOT ALIGNED after {config.attempts} reads "
-                         f"(Modbus hb {modbus.heartbeat}, OPC UA hb {opcua.heartbeat})")
+            scan = (
+                f"same scan, heartbeat {modbus.heartbeat}"
+                if aligned
+                else f"NOT ALIGNED after {config.attempts} reads "
+                f"(Modbus hb {modbus.heartbeat}, OPC UA hb {opcua.heartbeat})"
+            )
         else:
             scan = f"heartbeat {(modbus or opcua).heartbeat}"  # type: ignore[union-attr]
-        protocols = " + ".join(p for p, on in (("Modbus TCP :%d" % config.modbus_port, config.use_modbus),
-                                                ("OPC UA :%d" % config.opcua_port, config.use_opcua)) if on)
+        protocols = " + ".join(
+            p
+            for p, on in (
+                (f"Modbus TCP :{config.modbus_port}", config.use_modbus),
+                (f"OPC UA :{config.opcua_port}", config.use_opcua),
+            )
+            if on
+        )
         header = f"Citadel plant @ {config.host}  [{protocols}]  {scan}"
         code = verdict(rows) if aligned else EXIT_MISMATCH
         summary = {EXIT_OK: "RESULT: PASS", EXIT_MISMATCH: "RESULT: FAIL (protocols disagree)"}[code]
@@ -276,7 +291,7 @@ async def probe(config: ProbeConfig) -> tuple[int, str]:
         return code, "\n".join([*notes, format_table(rows, header), summary])
     except ProbeError as exc:
         return EXIT_ERROR, "\n".join([*notes, f"RESULT: ERROR {exc}"])
-    except (ua.UaError, ConnectionError, asyncio.TimeoutError) as exc:
+    except (TimeoutError, ua.UaError, ConnectionError) as exc:
         return EXIT_ERROR, "\n".join([*notes, f"RESULT: ERROR {exc!r}"])
     finally:
         if opc is not None:
@@ -290,8 +305,9 @@ async def probe(config: ProbeConfig) -> tuple[int, str]:
 
 def parse_args(argv: Sequence[str] | None, env: Mapping[str, str]) -> ProbeConfig:
     parser = argparse.ArgumentParser(prog="python -m simulators.plant_probe", description=__doc__.split("\n")[0])
-    parser.add_argument("--host", default=env.get("PLANT_HOST", DEFAULT_HOST),
-                        help="plant PLC host (default: $PLANT_HOST or localhost)")
+    parser.add_argument(
+        "--host", default=env.get("PLANT_HOST", DEFAULT_HOST), help="plant PLC host (default: $PLANT_HOST or localhost)"
+    )
     parser.add_argument("--modbus-port", type=int, default=DEFAULT_MODBUS_PORT)
     parser.add_argument("--opcua-port", type=int, default=DEFAULT_OPCUA_PORT)
     parser.add_argument("--modbus", action="store_true", help="read Modbus only (default: both)")
@@ -299,8 +315,9 @@ def parse_args(argv: Sequence[str] | None, env: Mapping[str, str]) -> ProbeConfi
     fault = parser.add_mutually_exclusive_group()
     fault.add_argument("--trigger-fault", action="store_true", help="start the vault radiation fault first")
     fault.add_argument("--clear-fault", action="store_true", help="clear the vault radiation fault first")
-    parser.add_argument("--attempts", type=int, default=DEFAULT_ATTEMPTS,
-                        help="reads allowed to land both protocols on the same scan")
+    parser.add_argument(
+        "--attempts", type=int, default=DEFAULT_ATTEMPTS, help="reads allowed to land both protocols on the same scan"
+    )
     parser.add_argument("--timeout", type=float, default=5.0, help="per-request timeout, seconds")
     args = parser.parse_args(argv)
     if args.attempts < 1:

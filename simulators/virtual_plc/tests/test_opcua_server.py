@@ -6,6 +6,7 @@ import asyncio
 import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 from asyncua import Client, ua
@@ -43,7 +44,7 @@ class Rig:
     mb: AsyncModbusTcpClient
     ns: int
 
-    def node(self, node_id: str):  # noqa: ANN201 - asyncua Node
+    def node(self, node_id: str) -> Any:  # asyncua Node (asyncua is treated as untyped)
         return self.ua.get_node(ua.NodeId(node_id, self.ns))
 
     async def scans(self, n: int) -> None:
@@ -78,6 +79,7 @@ def run_rig(scenario: Scenario, seed: int = 5) -> None:
 
 # --- pure helpers (no server) ------------------------------------------------------------------
 
+
 def test_unece_unit_id_packs_ascii() -> None:
     assert unece_unit_id("CEL") == 4408652  # value published in the OPC UA units CSV
     assert unece_unit_id("BAR") == 4342098
@@ -90,6 +92,7 @@ def test_eu_information_without_standard_code() -> None:
 
 
 # --- address space -----------------------------------------------------------------------------
+
 
 def test_address_space_matches_tag_map() -> None:
     async def scenario(r: Rig) -> None:
@@ -121,6 +124,7 @@ def test_engineering_units_and_range_properties() -> None:
 
 
 # --- reads and Modbus agreement ------------------------------------------------------------------
+
 
 def test_reads_equal_latched_image() -> None:
     async def scenario(r: Rig) -> None:
@@ -161,7 +165,7 @@ def test_subscription_receives_scan_updates() -> None:
         received: list[int] = []
 
         class Handler:
-            def datachange_notification(self, node, val, data) -> None:  # noqa: ANN001 - asyncua callback
+            def datachange_notification(self, node: Any, val: int, data: Any) -> None:
                 received.append(val)
 
         sub = await r.ua.create_subscription(20, Handler())
@@ -178,6 +182,7 @@ def test_subscription_receives_scan_updates() -> None:
 
 
 # --- writes --------------------------------------------------------------------------------------
+
 
 def test_setpoint_write_applies_to_plc_and_modbus() -> None:
     async def scenario(r: Rig) -> None:
@@ -234,6 +239,7 @@ def test_read_only_nodes_refuse_writes() -> None:
 
 
 # --- methods -------------------------------------------------------------------------------------
+
 
 def test_trigger_and_clear_fault_methods() -> None:
     async def scenario(r: Rig) -> None:

@@ -34,7 +34,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, TextIO
 
 Clock = Callable[[], datetime]
@@ -51,13 +51,19 @@ HE_FLOW_KGS = "HE_FLOW_KGS"
 VAULT_RAD_USVH = "VAULT_RAD_USVH"
 CONTROL_ROOM_RAD_USVH = "CONTROL_ROOM_RAD_USVH"
 ALL_TAG_NAMES: tuple[str, ...] = (
-    REACTOR_POWER_PCT, CORE_TEMP_C, HE_LOOP_PRESS_BAR, HE_FLOW_KGS, VAULT_RAD_USVH, CONTROL_ROOM_RAD_USVH,
+    REACTOR_POWER_PCT,
+    CORE_TEMP_C,
+    HE_LOOP_PRESS_BAR,
+    HE_FLOW_KGS,
+    VAULT_RAD_USVH,
+    CONTROL_ROOM_RAD_USVH,
 )
 
 
 # ------------------------------------------------------------------------------------------
 # Value types
 # ------------------------------------------------------------------------------------------
+
 
 @dataclass(frozen=True, slots=True)
 class TagSpec:
@@ -104,11 +110,11 @@ class PlantParams:
     full_power_outlet_temp_c: float = 750.0
     temp_time_constant_s: float = 30.0
     nominal_flow_kgs: float = 90.0
-    min_flow_kgs: float = 9.0             # floor keeps the heat balance finite
+    min_flow_kgs: float = 9.0  # floor keeps the heat balance finite
     max_flow_kgs: float = 110.0
     flow_ramp_kgs_per_s: float = 5.0
     power_ramp_pct_per_s: float = 1.0
-    ref_pressure_bar: float = 70.0        # at full-power mean loop temperature
+    ref_pressure_bar: float = 70.0  # at full-power mean loop temperature
     background_rad_usvh: float = 0.20
     vault_full_power_rad_usvh: float = 1.5
     fault_min_usvh: float = 25.0
@@ -123,8 +129,14 @@ class PlantParams:
             raise ValueError("Require 0 < min_flow <= nominal_flow <= max_flow")
         if not self.background_rad_usvh <= self.vault_full_power_rad_usvh < self.fault_min_usvh <= self.fault_max_usvh:
             raise ValueError("Require background <= vault_full_power < fault_min <= fault_max")
-        for name in ("temp_time_constant_s", "flow_ramp_kgs_per_s", "power_ramp_pct_per_s",
-                     "ref_pressure_bar", "fault_ramp_s", "fault_decay_time_constant_s"):
+        for name in (
+            "temp_time_constant_s",
+            "flow_ramp_kgs_per_s",
+            "power_ramp_pct_per_s",
+            "ref_pressure_bar",
+            "fault_ramp_s",
+            "fault_decay_time_constant_s",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
 
@@ -170,6 +182,7 @@ DEFAULT_TAGS: tuple[TagSpec, ...] = (
 # Pure physics helpers
 # ------------------------------------------------------------------------------------------
 
+
 def clamp(value: float, low: float, high: float) -> float:
     """Limit ``value`` to the closed interval [low, high]."""
     if low > high:
@@ -209,12 +222,13 @@ def vault_normal_rad_usvh(params: PlantParams, power_pct: float) -> float:
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 # ------------------------------------------------------------------------------------------
 # Plant model
 # ------------------------------------------------------------------------------------------
+
 
 class CitadelReactor:
     """Stateful plant model. Starts at steady state, full power, nominal flow, no fault."""
@@ -247,8 +261,8 @@ class CitadelReactor:
         self._flow = p.nominal_flow_kgs
         self._core_temp = target_core_temp_c(p, self._power, self._flow)
         self._fault_active = False
-        self._fault_level = 0.0      # total vault dose rate the fault drives toward
-        self._fault_excess = 0.0     # current dose rate above the normal vault value
+        self._fault_level = 0.0  # total vault dose rate the fault drives toward
+        self._fault_excess = 0.0  # current dose rate above the normal vault value
 
     # --- operator inputs -----------------------------------------------------------------
 
@@ -346,6 +360,7 @@ class CitadelReactor:
 # CLI
 # ------------------------------------------------------------------------------------------
 
+
 def _non_negative_int(raw: str) -> int:
     value = int(raw)
     if value < 0:
@@ -371,19 +386,33 @@ def build_parser() -> argparse.ArgumentParser:
     env_seed = os.environ.get("SIM_SEED", "").strip()
     env_interval = os.environ.get("SIM_TICK_SECONDS", "").strip()
     parser = argparse.ArgumentParser(description="Citadel reactor plant simulator (JSON lines).")
-    parser.add_argument("--seed", type=int, default=int(env_seed) if env_seed else None,
-                        help="RNG seed for deterministic output (env: SIM_SEED)")
-    parser.add_argument("--count", type=_non_negative_int, default=0,
-                        help="Number of ticks to emit; 0 = run forever (default: 0)")
-    parser.add_argument("--interval", type=_non_negative_float,
-                        default=float(env_interval) if env_interval else 1.0,
-                        help="Wall-clock seconds between ticks (env: SIM_TICK_SECONDS, default: 1.0)")
-    parser.add_argument("--dt", type=_positive_float, default=1.0,
-                        help="Simulated seconds advanced per tick (default: 1.0)")
-    parser.add_argument("--fault-at-tick", type=_non_negative_int, default=None,
-                        help="Trigger the vault radiation fault at this tick")
-    parser.add_argument("--fault-duration", type=_non_negative_int, default=None,
-                        help="Clear the fault this many ticks after it starts (requires --fault-at-tick)")
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=int(env_seed) if env_seed else None,
+        help="RNG seed for deterministic output (env: SIM_SEED)",
+    )
+    parser.add_argument(
+        "--count", type=_non_negative_int, default=0, help="Number of ticks to emit; 0 = run forever (default: 0)"
+    )
+    parser.add_argument(
+        "--interval",
+        type=_non_negative_float,
+        default=float(env_interval) if env_interval else 1.0,
+        help="Wall-clock seconds between ticks (env: SIM_TICK_SECONDS, default: 1.0)",
+    )
+    parser.add_argument(
+        "--dt", type=_positive_float, default=1.0, help="Simulated seconds advanced per tick (default: 1.0)"
+    )
+    parser.add_argument(
+        "--fault-at-tick", type=_non_negative_int, default=None, help="Trigger the vault radiation fault at this tick"
+    )
+    parser.add_argument(
+        "--fault-duration",
+        type=_non_negative_int,
+        default=None,
+        help="Clear the fault this many ticks after it starts (requires --fault-at-tick)",
+    )
     return parser
 
 
@@ -403,8 +432,11 @@ def main(
         reconfigure(encoding="utf-8")
 
     plant = CitadelReactor(rng=random.Random(args.seed))
-    clear_at = (args.fault_at_tick + args.fault_duration
-                if args.fault_at_tick is not None and args.fault_duration is not None else None)
+    clear_at = (
+        args.fault_at_tick + args.fault_duration
+        if args.fault_at_tick is not None and args.fault_duration is not None
+        else None
+    )
     tick = 0
     try:
         while args.count == 0 or tick < args.count:

@@ -1,14 +1,20 @@
-# Full transitive lock for requirements.txt + requirements-dev.txt (US-207).
-# Regenerate: fresh venv -> pip install the direct pins -> pip freeze. Python 3.12, 2026-11-23.
+# Full transitive lock for requirements.txt + requirements-dev.txt (US-207; ruff/mypy added US-505).
+# Regenerate: fresh venv -> pip install the direct pins -> pip freeze. Python 3.12, 2026-11-30.
+# librt held at 0.16.0 (0.17.0 is <2 weeks old); mypy 2.4.1 needs >=0.16.0.
 aiosqlite==0.22.1
 anyio==4.16.0
+ast_serialize==0.13.1
 asyncua==2.1.0
 cffi==2.1.1
 colorama==0.4.6
 cryptography==50.0.2
 idna==3.20
 iniconfig==2.3.1
+librt==0.16.0
+mypy==2.4.1
+mypy_extensions==1.2.0
 packaging==26.3
+pathspec==1.1.1
 pluggy==1.7.0
 pycparser==3.12
 Pygments==2.21.0
@@ -16,6 +22,7 @@ pymodbus==3.16.2
 pytest==9.2.0
 python-dateutil==4.0.0
 pytz==2026.6
+ruff==0.17.5
 sortedcontainers==2.4.0
 typing_extensions==4.16.0
 tzdata==2026.6

@@ -4,7 +4,8 @@ import io
 import json
 import math
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from itertools import pairwise
 
 import pytest
 
@@ -31,7 +32,7 @@ from simulators.citadel_reactor import (
     vault_normal_rad_usvh,
 )
 
-FIXED_TS = datetime(2026, 11, 23, 12, 0, 0, tzinfo=timezone.utc)
+FIXED_TS = datetime(2026, 11, 23, 12, 0, 0, tzinfo=UTC)
 P = PlantParams()
 
 
@@ -49,6 +50,7 @@ def run(plant: CitadelReactor, seconds: float, dt: float = 1.0) -> None:
 
 
 # --- pure helpers ------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(("value", "expected"), [(5.0, 5.0), (-1.0, 0.0), (11.0, 10.0), (0.0, 0.0), (10.0, 10.0)])
 def test_clamp(value: float, expected: float) -> None:
@@ -97,14 +99,15 @@ def test_vault_normal_rad_scales_with_power() -> None:
 
 # --- parameter / tag validation ----------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"full_power_outlet_temp_c": 200.0},          # outlet below inlet
+        {"full_power_outlet_temp_c": 200.0},  # outlet below inlet
         {"min_flow_kgs": 0.0},
-        {"min_flow_kgs": 100.0},                       # above nominal
-        {"vault_full_power_rad_usvh": 30.0},           # overlaps fault range
-        {"fault_min_usvh": 90.0},                      # min > max
+        {"min_flow_kgs": 100.0},  # above nominal
+        {"vault_full_power_rad_usvh": 30.0},  # overlaps fault range
+        {"fault_min_usvh": 90.0},  # min > max
         {"temp_time_constant_s": 0.0},
         {"fault_ramp_s": -1.0},
     ],
@@ -165,6 +168,7 @@ def test_step_rejects_non_positive_dt() -> None:
 
 # --- steady state & coupled dynamics -----------------------------------------------------
 
+
 def test_initial_state_is_nominal_full_power() -> None:
     s = make_plant().state
     assert s.power_pct == 100.0
@@ -199,8 +203,8 @@ def test_core_temp_lags_power_with_first_order_response() -> None:
     fast = PlantParams(power_ramp_pct_per_s=1000.0)  # effectively a power step
     plant = make_plant(params=fast)
     plant.set_power_setpoint(50.0)
-    plant.step(1e-6)                                  # apply the step
-    run(plant, fast.temp_time_constant_s, dt=0.5)     # one time constant
+    plant.step(1e-6)  # apply the step
+    run(plant, fast.temp_time_constant_s, dt=0.5)  # one time constant
     expected = 500.0 + (750.0 - 500.0) * math.exp(-1)
     assert plant.state.core_temp_c == pytest.approx(expected, rel=1e-3)
 
@@ -213,8 +217,8 @@ def test_power_reduction_cools_core_and_drops_pressure_monotonically() -> None:
         plant.step(1.0)
         temps.append(plant.state.core_temp_c)
         pressures.append(plant.state.he_pressure_bar)
-    assert all(b <= a + 1e-9 for a, b in zip(temps, temps[1:]))
-    assert all(b <= a + 1e-9 for a, b in zip(pressures, pressures[1:]))
+    assert all(b <= a + 1e-9 for a, b in pairwise(temps))
+    assert all(b <= a + 1e-9 for a, b in pairwise(pressures))
     assert temps[-1] == pytest.approx(500.0, abs=0.5)
     assert pressures[-1] < 70.0
 
@@ -246,10 +250,11 @@ def test_vault_rad_follows_power_without_fault() -> None:
 
 # --- radiation zones & fault trigger -----------------------------------------------------
 
+
 def test_fault_ramps_rather_than_jumps() -> None:
     plant = make_plant()
     level = plant.trigger_fault()
-    plant.step(1.0)                                   # 1 s into a 5 s ramp
+    plant.step(1.0)  # 1 s into a 5 s ramp
     v = plant.state.vault_rad_usvh
     assert 1.5 < v < level
     assert v == pytest.approx(1.5 + (level - 1.5) / 5.0)
@@ -267,7 +272,7 @@ def test_fault_reaches_drawn_level_within_25_to_80() -> None:
 def test_fault_magnitude_bounded_and_varies_across_seeds() -> None:
     levels = [make_plant(seed=s).trigger_fault() for s in range(200)]
     assert all(25.0 <= lv <= 80.0 for lv in levels)
-    assert max(levels) - min(levels) > 30.0           # spread across the range
+    assert max(levels) - min(levels) > 30.0  # spread across the range
 
 
 def test_trigger_fault_is_idempotent_while_active() -> None:
@@ -284,7 +289,7 @@ def test_fault_clears_and_decays_back_to_normal() -> None:
     plant.clear_fault()
     assert plant.state.fault_active is False
     plant.step(1.0)
-    assert plant.state.vault_rad_usvh > 20.0          # decays, does not snap back
+    assert plant.state.vault_rad_usvh > 20.0  # decays, does not snap back
     run(plant, 10 * P.fault_decay_time_constant_s)
     assert plant.state.vault_rad_usvh == pytest.approx(1.5, abs=0.01)
 
@@ -308,10 +313,11 @@ def test_control_room_readings_stay_below_0_3_during_fault() -> None:
 
 # --- sensor readings ---------------------------------------------------------------------
 
+
 def test_read_shape() -> None:
     readings = make_plant().read()
     assert [r.tag for r in readings] == list(ALL_TAG_NAMES)
-    for reading, spec in zip(readings, DEFAULT_TAGS):
+    for reading, spec in zip(readings, DEFAULT_TAGS, strict=True):
         assert isinstance(reading, Reading)
         assert isinstance(reading.value, float)
         assert reading.unit == spec.unit
@@ -322,13 +328,13 @@ def test_readings_stay_within_instrument_span() -> None:
     plant = make_plant()
     specs = {t.name: t for t in DEFAULT_TAGS}
     plant.trigger_fault()
-    plant.set_flow_setpoint(P.min_flow_kgs)          # drive temp past the span top
+    plant.set_flow_setpoint(P.min_flow_kgs)  # drive temp past the span top
     for _ in range(300):
         plant.step(2.0)
         for r in plant.read():
             assert specs[r.tag].span_low <= r.value <= specs[r.tag].span_high
     temp = next(r for r in plant.read() if r.tag == CORE_TEMP_C)
-    assert temp.value == 1500.0                       # saturated at span, like a real transmitter
+    assert temp.value == 1500.0  # saturated at span, like a real transmitter
 
 
 def test_readings_are_noisy_around_true_value() -> None:
@@ -362,6 +368,7 @@ def test_reading_to_dict_is_json_serializable() -> None:
 
 # --- CLI ---------------------------------------------------------------------------------
 
+
 def run_cli(args: list[str]) -> tuple[list[dict[str, object]], list[float]]:
     out = io.StringIO()
     sleeps: list[float] = []
@@ -376,7 +383,7 @@ def vault_series(lines: list[dict[str, object]]) -> list[float]:
 def test_cli_emits_one_line_per_tag_per_tick() -> None:
     lines, sleeps = run_cli(["--seed", "1", "--count", "3", "--interval", "0.5"])
     assert len(lines) == 3 * len(DEFAULT_TAGS)
-    assert sleeps == [0.5, 0.5]                       # no sleep after the final tick
+    assert sleeps == [0.5, 0.5]  # no sleep after the final tick
     assert [x["tag"] for x in lines[:6]] == list(ALL_TAG_NAMES)
 
 
@@ -390,17 +397,18 @@ def test_cli_fault_at_tick_spikes_vault_only() -> None:
 
 
 def test_cli_fault_duration_clears_fault() -> None:
-    lines, _ = run_cli(["--seed", "3", "--count", "120", "--interval", "0",
-                        "--fault-at-tick", "5", "--fault-duration", "10"])
+    lines, _ = run_cli(
+        ["--seed", "3", "--count", "120", "--interval", "0", "--fault-at-tick", "5", "--fault-duration", "10"]
+    )
     vault = vault_series(lines)
     assert max(vault) >= 25.0
-    assert vault[-1] < 2.0                            # decayed back after clearing
+    assert vault[-1] < 2.0  # decayed back after clearing
 
 
 def test_cli_dt_advances_simulated_time() -> None:
     lines, _ = run_cli(["--seed", "1", "--count", "1", "--interval", "0", "--dt", "5", "--fault-at-tick", "0"])
     vault = vault_series(lines)
-    assert vault[0] >= 25.0                           # a 5 s step completes the 5 s fault ramp
+    assert vault[0] >= 25.0  # a 5 s step completes the 5 s fault ramp
 
 
 def test_cli_seed_is_deterministic() -> None:
@@ -420,7 +428,7 @@ def test_cli_reads_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_cli_writes_utf8_on_real_streams() -> None:
     raw = io.BytesIO()
-    out = io.TextIOWrapper(raw, encoding="cp1252")    # simulate a Windows console stream
+    out = io.TextIOWrapper(raw, encoding="cp1252")  # simulate a Windows console stream
     assert main(["--seed", "1", "--count", "1"], out=out, sleep=lambda _: None) == 0
     out.flush()
     text = raw.getvalue().decode("utf-8")

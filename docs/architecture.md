@@ -69,7 +69,7 @@ flowchart TB
 
 ## CI/CD Flow
 
-`git push` (PC #1) → GitHub Actions `test` job (pytest, GitHub-hosted) → on pass, deploy jobs run on the **single self-hosted runner on PC #4**:
+`git push` (PC #1) → GitHub Actions `test` job (GitHub-hosted: ruff lint + format check, mypy --strict, pytest) → on pass, deploy jobs run on the **single self-hosted runner on PC #4**:
 - **Enterprise IT:** local `docker compose up -d --build`.
 - **Plant image:** built from the compose file, smoke-tested (both protocols, non-root, read-only) and, on `main`, pushed as-is to private `ghcr.io/<owner>/citadel-plant:sha-<commit>` with the `GITHUB_TOKEN`; the job summary prints the digest-pinned `PLANT_IMAGE` ref.
 - **Control Room / Plant:** images pulled by digest on PC #4 (plant from ghcr.io), streamed via `docker save | ssh … docker load`, then `docker compose up --pull never` against a remote `DOCKER_HOST=ssh://…` (Plant reached via ProxyJump through PC #3).

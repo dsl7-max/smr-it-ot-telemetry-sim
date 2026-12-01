@@ -11,7 +11,7 @@ on:
 
 jobs:
   test:
-    name: Tests + plant image (pytest, docker)
+    name: Lint, types, tests + plant image (ruff, mypy, pytest, docker)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,6 +24,13 @@ jobs:
           cache: pip
       - name: Install dev dependencies
         run: pip install -r requirements-dev.txt
+      # US-505: quality gates (fail fast, before the slower test + container steps)
+      - name: Lint (ruff)
+        run: |
+          ruff check --output-format=github .
+          ruff format --check .
+      - name: Type check (mypy --strict)
+        run: mypy
       - name: Run pytest
         run: pytest -q
       # US-204: build the plant image from the real compose file and smoke-test the running container.

@@ -8,3 +8,25 @@ requires-python = ">=3.12"
 testpaths = ["simulators", "ot-gateway", "it-ingestion"]
 pythonpath = ["."]
 addopts = "-ra"
+
+# US-505: lint + type-check gates (run in CI before pytest).
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify, ruff-specific
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["simulators"]
+
+# asyncua ships hints that use its OPC UA alias types (Int16, String, ...) and implicit re-exports,
+# so strict checking of call sites is noise; treat it as untyped (Any) at our boundary.
+[[tool.mypy.overrides]]
+module = ["asyncua", "asyncua.*"]
+follow_imports = "skip"
+follow_untyped_imports = true

@@ -8,7 +8,7 @@ import socket
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from asyncua import Client, ua
@@ -32,18 +32,19 @@ TICK_S = 0.1  # fast scans make scan-boundary races likely, which is what alignm
 PLANT_TAGS = [p.tag for p in INPUT_REGISTERS if p.tag != PLC_HEARTBEAT_COUNT]
 
 
-def _snap(protocol: str, fault: bool = False, **overrides: float) -> pp.Snapshot:
+def _snap(protocol: str, fault: bool = False, overrides: dict[str, float] | None = None) -> pp.Snapshot:
     values = {p.tag: 1.0 for p in INPUT_REGISTERS}
     values[PLC_HEARTBEAT_COUNT] = 7.0
-    values.update(overrides)
+    values.update(overrides or {})
     return pp.Snapshot(protocol, values, fault)
 
 
 # --- pure helpers ------------------------------------------------------------------------------
 
+
 def test_probe_covers_all_seven_input_tags_plus_fault() -> None:
     assert len(pp.INPUT_TAGS) == 7
-    assert pp.PROBE_TAGS == (*pp.INPUT_TAGS, FAULT_TRIGGER)
+    assert (*pp.INPUT_TAGS, FAULT_TRIGGER) == pp.PROBE_TAGS
     assert pp.INPUT_TAGS[-1] == PLC_HEARTBEAT_COUNT
 
 
@@ -65,9 +66,9 @@ def test_decode_input_registers_rejects_wrong_length() -> None:
 @pytest.mark.parametrize("tag", PLANT_TAGS)
 def test_compare_tolerates_quantization_but_flags_real_drift(tag: str) -> None:
     half_step = 0.5 / point_by_tag(INPUT_REGISTERS, tag).scale
-    within = pp.compare(_snap("modbus"), _snap("opcua", **{tag: 1.0 + half_step * 0.99}))
+    within = pp.compare(_snap("modbus"), _snap("opcua", overrides={tag: 1.0 + half_step * 0.99}))
     assert all(r.ok for r in within)
-    beyond = pp.compare(_snap("modbus"), _snap("opcua", **{tag: 1.0 + half_step * 1.5}))
+    beyond = pp.compare(_snap("modbus"), _snap("opcua", overrides={tag: 1.0 + half_step * 1.5}))
     assert [r.tag for r in beyond if r.ok is False] == [tag]
     assert pp.verdict(beyond) == pp.EXIT_MISMATCH
 
@@ -86,12 +87,12 @@ def test_compare_single_protocol_has_nothing_to_judge() -> None:
 
 
 def test_scan_aligned() -> None:
-    t0 = datetime(2026, 11, 23, tzinfo=timezone.utc)
+    t0 = datetime(2026, 11, 23, tzinfo=UTC)
     t1 = t0 + timedelta(seconds=1)
     assert pp.scan_aligned(5, 5, [t0] * 7)
-    assert not pp.scan_aligned(5, 6, [t0] * 7)          # different scans across protocols
-    assert not pp.scan_aligned(5, 5, [t0] * 6 + [t1])   # OPC UA read straddled a publish
-    assert not pp.scan_aligned(5, 5, [None] * 7)        # no scan stamp at all
+    assert not pp.scan_aligned(5, 6, [t0] * 7)  # different scans across protocols
+    assert not pp.scan_aligned(5, 5, [t0] * 6 + [t1])  # OPC UA read straddled a publish
+    assert not pp.scan_aligned(5, 5, [None] * 7)  # no scan stamp at all
 
 
 def test_format_table_lists_every_tag() -> None:
@@ -137,6 +138,7 @@ def test_parse_args_protocol_and_fault_flags() -> None:
 
 # --- integration: live PLC, real scan loop, both protocol servers -----------------------------
 
+
 @dataclass
 class LivePlant:
     plc: VirtualPlc
@@ -144,9 +146,18 @@ class LivePlant:
     opcua_port: int
     endpoint: str
 
-    def config(self, **kw: object) -> pp.ProbeConfig:
-        return pp.ProbeConfig(host="127.0.0.1", modbus_port=self.modbus_port, opcua_port=self.opcua_port,
-                              timeout_s=3.0, **kw)  # type: ignore[arg-type]
+    def config(
+        self, *, use_modbus: bool = True, use_opcua: bool = True, fault_action: bool | None = None
+    ) -> pp.ProbeConfig:
+        return pp.ProbeConfig(
+            host="127.0.0.1",
+            modbus_port=self.modbus_port,
+            opcua_port=self.opcua_port,
+            use_modbus=use_modbus,
+            use_opcua=use_opcua,
+            fault_action=fault_action,
+            timeout_s=3.0,
+        )
 
 
 @asynccontextmanager
@@ -261,7 +272,8 @@ def test_probe_opcua_only() -> None:
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        port: int = s.getsockname()[1]
+        return port
 
 
 def test_probe_reports_unreachable_plant() -> None:
@@ -275,8 +287,7 @@ def test_cli_main_end_to_end(capsys: pytest.CaptureFixture[str]) -> None:
     """`python -m simulators.plant_probe` path: argv parsing, report on stdout, exit code."""
 
     async def scenario(plant: LivePlant) -> None:
-        argv = ["--host", "127.0.0.1", "--modbus-port", str(plant.modbus_port),
-                "--opcua-port", str(plant.opcua_port)]
+        argv = ["--host", "127.0.0.1", "--modbus-port", str(plant.modbus_port), "--opcua-port", str(plant.opcua_port)]
         # main() owns its own event loop (asyncio.run), so drive it from a worker thread.
         assert await asyncio.to_thread(pp.main, argv) == pp.EXIT_OK
 

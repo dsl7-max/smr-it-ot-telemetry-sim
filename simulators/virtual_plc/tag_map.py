@@ -70,14 +70,10 @@ INPUT_REGISTERS: tuple[RegisterPoint, ...] = (
 )
 
 # FC03 read / FC06, FC16 write.
-HOLDING_REGISTERS: tuple[RegisterPoint, ...] = (
-    RegisterPoint(POWER_SETPOINT_PCT, 0, 10, "%"),
-)
+HOLDING_REGISTERS: tuple[RegisterPoint, ...] = (RegisterPoint(POWER_SETPOINT_PCT, 0, 10, "%"),)
 
 # FC01 read / FC05, FC15 write. 1 = trigger vault radiation fault, 0 = clear.
-COILS: tuple[CoilPoint, ...] = (
-    CoilPoint(FAULT_TRIGGER, 0),
-)
+COILS: tuple[CoilPoint, ...] = (CoilPoint(FAULT_TRIGGER, 0),)
 
 
 def encode_int16(value: float, scale: int) -> int:

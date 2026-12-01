@@ -53,7 +53,7 @@ def test_heartbeat_counts_scans_and_wraps() -> None:
 
 def test_heartbeat_wraps_at_int16_max() -> None:
     plc = make_plc()
-    plc._image = plc._latch(scan_count=32767)  # noqa: SLF001 - jump ahead instead of 32k scans
+    plc._image = plc._latch(scan_count=32767)
     plc.scan(0.1)
     assert decoded(plc, PLC_HEARTBEAT_COUNT) == 0
 
@@ -74,6 +74,7 @@ def test_same_seed_same_registers() -> None:
 
 
 # --- holding register: power setpoint --------------------------------------------------------
+
 
 def test_setpoint_write_reaches_reactor_and_reads_back() -> None:
     plc = make_plc()
@@ -118,6 +119,7 @@ def test_unmapped_holding_register_rejected() -> None:
 
 # --- coil: fault trigger ---------------------------------------------------------------------
 
+
 def test_fault_coil_triggers_and_clears() -> None:
     plc = make_plc()
     assert plc.coil(0) is False
@@ -141,6 +143,7 @@ def test_unmapped_coil_rejected() -> None:
 
 # --- config ----------------------------------------------------------------------------------
 
+
 def test_config_defaults() -> None:
     cfg = PlcConfig.from_env({})
     assert cfg == PlcConfig(bind_host="0.0.0.0", modbus_port=5020, opcua_port=4840, seed=None, tick_seconds=1.0)
@@ -148,14 +151,27 @@ def test_config_defaults() -> None:
 
 def test_config_from_env() -> None:
     cfg = PlcConfig.from_env(
-        {"PLC_BIND_HOST": "127.0.0.1", "PLC_MODBUS_PORT": "1502", "PLC_OPCUA_PORT": "14840",
-         "SIM_SEED": "42", "SIM_TICK_SECONDS": "0.5"}
+        {
+            "PLC_BIND_HOST": "127.0.0.1",
+            "PLC_MODBUS_PORT": "1502",
+            "PLC_OPCUA_PORT": "14840",
+            "SIM_SEED": "42",
+            "SIM_TICK_SECONDS": "0.5",
+        }
     )
     assert cfg == PlcConfig("127.0.0.1", 1502, 14840, 42, 0.5)
 
 
 @pytest.mark.parametrize(
-    "env", [{"PLC_OPCUA_PORT": "5020"}, {"PLC_OPCUA_PORT": "0"}, {"PLC_MODBUS_PORT": "0"}, {"PLC_MODBUS_PORT": "70000"}, {"SIM_TICK_SECONDS": "0"}, {"SIM_SEED": "x"}]
+    "env",
+    [
+        {"PLC_OPCUA_PORT": "5020"},
+        {"PLC_OPCUA_PORT": "0"},
+        {"PLC_MODBUS_PORT": "0"},
+        {"PLC_MODBUS_PORT": "70000"},
+        {"SIM_TICK_SECONDS": "0"},
+        {"SIM_SEED": "x"},
+    ],
 )
 def test_config_rejects_bad_values(env: dict[str, str]) -> None:
     with pytest.raises(ValueError):

@@ -11,7 +11,7 @@ MVP security: SecurityPolicy None + anonymous (PM decision 3; Basic256Sha256 in 
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from asyncua import Node, Server, ua
 from asyncua.server.address_space import NodeData
@@ -107,7 +107,7 @@ class OpcUaPlcServer:
         self._ns = await server.register_namespace(OPCUA_NAMESPACE_URI)
         await self._build_address_space()
         await server.start()
-        self._port = int(server.bserver._server.sockets[0].getsockname()[1])  # noqa: SLF001 - no public accessor
+        self._port = int(server.bserver._server.sockets[0].getsockname()[1])
         await self.publish(self._plc.image)
         return self._port
 
@@ -167,12 +167,12 @@ class OpcUaPlcServer:
 
     async def _trigger_fault(self, parent: ua.NodeId) -> list[ua.Variant]:
         level = self._plc.trigger_fault()
-        await self._write(FAULT_TRIGGER, True, datetime.now(timezone.utc))
+        await self._write(FAULT_TRIGGER, True, datetime.now(UTC))
         return [ua.Variant(level, ua.VariantType.Double)]
 
     async def _clear_fault(self, parent: ua.NodeId) -> list[ua.Variant]:
         self._plc.clear_fault()
-        await self._write(FAULT_TRIGGER, False, datetime.now(timezone.utc))
+        await self._write(FAULT_TRIGGER, False, datetime.now(UTC))
         return []
 
     # --- publishing --------------------------------------------------------------------------
@@ -181,7 +181,7 @@ class OpcUaPlcServer:
         var_type = _VARIANT_TYPES[next(v.data_type for v in OPCUA_VARIABLES if v.tag == tag)]
         await self._server.write_attribute_value(
             self._nodes[tag].nodeid,
-            ua.DataValue(ua.Variant(value, var_type), SourceTimestamp=source_ts, ServerTimestamp=datetime.now(timezone.utc)),
+            ua.DataValue(ua.Variant(value, var_type), SourceTimestamp=source_ts, ServerTimestamp=datetime.now(UTC)),
         )
 
     async def publish(self, image: ProcessImage) -> None:

@@ -111,5 +111,4 @@ class ModbusPlcServer:
         return self._port
 
     async def stop(self) -> None:
-        await self._server.shutdown()
-
+        await self._server.shutdown()  # type: ignore[no-untyped-call]  # pymodbus leaves shutdown() unannotated

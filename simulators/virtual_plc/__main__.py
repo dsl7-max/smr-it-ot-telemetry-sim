@@ -72,8 +72,14 @@ async def run(config: PlcConfig, stop: asyncio.Event) -> None:
     try:
         await opcua.start()
         try:
-            log.info("Virtual PLC up: Modbus TCP %s:%d, OPC UA %s, scan %.3f s, seed %s",
-                     config.bind_host, modbus.port, opcua.endpoint, config.tick_seconds, config.seed)
+            log.info(
+                "Virtual PLC up: Modbus TCP %s:%d, OPC UA %s, scan %.3f s, seed %s",
+                config.bind_host,
+                modbus.port,
+                opcua.endpoint,
+                config.tick_seconds,
+                config.seed,
+            )
             await scan_loop(plc, config.tick_seconds, stop, on_scan=[opcua.publish])
         finally:
             await opcua.stop()
@@ -87,10 +93,8 @@ def main() -> int:
     logging.getLogger("pymodbus").setLevel(logging.WARNING)
     logging.getLogger("asyncua").setLevel(logging.WARNING)
     config = PlcConfig.from_env(os.environ)
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(run(config, asyncio.Event()))
-    except KeyboardInterrupt:
-        pass
     return 0
 
 

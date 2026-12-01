@@ -54,7 +54,7 @@
 - [ ] **US-502** Scenario injector: "helium leak", "loss of flow" triggerable from CLI/HMI (vault radiation spike delivered early in US-201).
 - [ ] **US-503** Mosquitto auth (password file), OPC UA `Basic256Sha256` Sign&Encrypt with certificates, non-default DB/Grafana credentials via secrets.
 - [ ] **US-504** Container healthchecks + `restart: unless-stopped` verified across reboot of each PC.
-- [ ] **US-505** Pipeline: add lint (ruff) + type check (mypy) gates ("no tests" tolerance already removed in Sprint 1).
+- [x] **US-505** Pipeline: add lint (ruff) + type check (mypy) gates ("no tests" tolerance already removed in Sprint 1). *Pulled forward 2026-11-30:* `ruff check` + `ruff format --check` + `mypy --strict` (asyncua treated as untyped at the boundary) run before pytest in CI; `ruff==0.17.5`, `mypy==2.4.1`, lock regenerated (`librt` held at 0.16.0 by the 2-week rule).
 
 ## Sprint 6 — Polish & Live Demo (deadline Dec 31)
 - [ ] **US-601** Demo script (`/docs/demo-script.md`): live `git push` on PC #1 shown as CI/CD kickoff screen → Actions run → visible change on PC #2, PC #3 HMI, and PC #4 Grafana; timed run-of-show with fallback steps.
