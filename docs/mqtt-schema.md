@@ -48,3 +48,7 @@ All payloads are compact UTF-8 JSON with a `"schema": 1` version field. Timestam
 ```json
 {"schema":1,"state":"online"}
 ```
+
+## Consumer: IT ingestion worker (PC #4, US-303)
+
+`python -m it_ingestion` applies the schema, then subscribes to telemetry and alarms (QoS 1, persistent session `clean_session=False`, so the broker queues messages while the worker restarts). Each telemetry message becomes 7 `sensor_readings` rows (6 tags + `FAULT_TRIGGER` as 0/1, heartbeat in its own column); each alarm one `alarm_events` row. Rows are batch-inserted (100 rows or 1 s) with `ON CONFLICT DO NOTHING`. Messages that break this contract are logged and counted, never inserted. The worker acks on receipt, so a crash (not a clean stop) can lose at most the current batch.

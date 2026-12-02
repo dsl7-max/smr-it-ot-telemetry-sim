@@ -30,13 +30,13 @@
 - [x] Indexes for "latest value per tag" and time-range-by-tag queries; retention policy (raw 30 days) and compression after 7 days. The primary key's b-tree serves both reading queries; `alarm_events (time DESC)` for the operator view; alarms kept 365 days
 - [x] pytest (12 tests): static idempotency checks, plus live against the digest-pinned TimescaleDB: applies twice, hypertables + policies present, duplicate reading/alarm absorbed by `ON CONFLICT DO NOTHING`, CHECKs reject bad rows, and re-apply after chunks are compressed
 
-## US-303: IT Ingestion Worker on PC #4 (DML) · *5 h*
+## US-303: IT Ingestion Worker on PC #4 (DML) · *5 h* ✅
 *As an analyst, I want every scan stored exactly once so that dashboards and reports are trustworthy.*
 
-- [ ] `it-ingestion/` Python consumer subscribes to `${CONTROL_ROOM_HOST}:1883` (QoS 1) and batch-inserts into TimescaleDB `:5432` with `ON CONFLICT DO NOTHING`
-- [ ] Batching by size or time (e.g. 100 rows / 1 s), whichever comes first; malformed or wrong-schema messages are logged and counted, never crash the worker
-- [ ] Unit tests: payload parsing/validation and row mapping (broker and DB faked)
-- [ ] End-to-end integration test (CI, containers): PLC → gateway → Mosquitto → worker → TimescaleDB; replaying the same messages adds no rows
+- [x] `it-ingestion/` Python consumer (`python -m it_ingestion`) applies the schema first, then subscribes to `${CONTROL_ROOM_HOST}:1883` (QoS 1, persistent session) and batch-inserts into TimescaleDB `:5432` with `ON CONFLICT DO NOTHING` (7 rows per scan: 6 tags + `FAULT_TRIGGER` 0/1). Reconnects to MQTT and Postgres with backoff (1 to 30 s), holding the batch while the DB is down; a clean stop flushes the buffer (gives up after 10 s if the DB is unreachable, counting dropped rows)
+- [x] Batching by size or time (e.g. 100 rows / 1 s), whichever comes first; malformed or wrong-schema messages are logged and counted, never crash the worker
+- [x] Unit tests (36): contract validation against payloads built by the gateway's own `payload.py`, 29 malformed cases, row mapping, batching by size/time/shutdown, config
+- [x] End-to-end integration test (CI, containers): PLC → gateway → Mosquitto → worker → TimescaleDB, including a vault radiation fault (`VAULT_FAULT` alarm row, `FAULT_TRIGGER`=1, `VAULT_RAD_USVH` spike) and a malformed message that is skipped; replaying every captured message adds no rows. Plus a DB-reconnect test
 
 ## US-304: Containerize & Digest-Pin Gateway and Ingestion · *3 h*
 *As a configuration manager, I want both services shipped like the plant image so that every node runs exactly what CI tested.*
@@ -71,3 +71,4 @@ The PM's numbering replaces the backlog's Sprint 3 list: old US-302 (MQTT schema
 
 - **2026-11-30 (Planning):** Drafted Sprint 3 from the PM directive: 4 stories (~15 h) covering the OPC UA → MQTT gateway with stale-scan detection, an idempotent TimescaleDB schema, a batching ingestion worker with `ON CONFLICT DO NOTHING`, and digest-pinned images for both services. Next: PM answers on the 5 design questions, then start US-301 (and US-302 in parallel).
 - **2026-11-30 (Session 1):** Closed US-302 (idempotent TimescaleDB schema: `sensor_readings` and `alarm_events` hypertables, compression and retention policies) and US-301 (OPC UA → MQTT gateway with scan-atomic payloads, timer-driven stale-scan detection, fault alarms, retained status with last will, and reconnect/backoff), with `docs/mqtt-schema.md` as the contract and 32 new tests (200 total) passing ruff, format and mypy --strict. CI now starts the digest-pinned TimescaleDB and Mosquitto images so the live tests run on every push (green on `58931cc`); next: US-303 (ingestion worker) then US-304 (images).
+- **2026-12-01 (Session 2):** Closed US-303: the ingestion worker validates every MQTT message against the contract, maps each scan to 7 rows, batch-inserts idempotently with reconnect and a flush on shutdown, and is proven end to end from the Virtual PLC to TimescaleDB (fault spike and replay included); 38 new tests, 238 passing with ruff, format and mypy --strict clean. Next: US-304 (containerize the gateway and worker, publish to ghcr.io, digest-pin both).
