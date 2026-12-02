@@ -37,21 +37,34 @@ services:
       timescaledb:
         condition: service_healthy
 
-  # --- Sprint 3: MQTT -> TimescaleDB ingestion worker ---
-  # it-ingestion:
-  #   build: ../it-ingestion
-  #   container_name: it-ingestion
-  #   restart: unless-stopped
-  #   environment:
-  #     MQTT_HOST: ${CONTROL_ROOM_HOST}   # PC #3 10.10.0.20, reached via NIC 2 across L3.5
-  #     MQTT_PORT: "1883"
-  #     PGHOST: timescaledb
-  #     PGUSER: ${POSTGRES_USER:-citadel}
-  #     PGPASSWORD: ${POSTGRES_PASSWORD}
-  #     PGDATABASE: ${POSTGRES_DB:-citadel}
-  #   depends_on:
-  #     timescaledb:
-  #       condition: service_healthy
+  # --- US-303/US-304: MQTT (PC #3) -> TimescaleDB ingestion worker ---
+  it-ingestion:
+    build:
+      context: ..
+      dockerfile: it-ingestion/Dockerfile
+      args:
+        IMAGE_SOURCE: ${IMAGE_SOURCE:-}
+        IMAGE_REVISION: ${IMAGE_REVISION:-}
+    # Local/dev default; deploys set INGESTION_IMAGE to the published digest-pinned ref (US-304).
+    image: ${INGESTION_IMAGE:-citadel/it-ingestion:dev}
+    container_name: it-ingestion
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: ${CONTROL_ROOM_HOST:?CONTROL_ROOM_HOST must be set}   # PC #3 via NIC 2 across L3.5 (flow F5)
+      MQTT_PORT: "1883"
+      PGHOST: timescaledb
+      PGUSER: ${POSTGRES_USER:-citadel}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      PGDATABASE: ${POSTGRES_DB:-citadel}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      timescaledb:
+        condition: service_healthy
 
 volumes:
   tsdb-data:

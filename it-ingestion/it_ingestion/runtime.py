@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import aiomqtt
 
+from it_ingestion import healthcheck
 from it_ingestion.batching import Item, writer_loop
 from it_ingestion.db import BACKOFF_MAX_S, BACKOFF_MIN_S, DbSink, Stats
 from it_ingestion.parse import TOPICS, MalformedMessage, parse
@@ -19,6 +20,7 @@ log = logging.getLogger("citadel.ingestion")
 
 QOS_AT_LEAST_ONCE = 1
 QUEUE_MESSAGES = 10_000  # back-pressure bound while the DB is reconnecting
+HEALTH_TOUCH_S = 5.0  # connected and not blocked on a stuck DB -> touch the heartbeat file
 
 
 @dataclass(frozen=True)
@@ -82,21 +84,28 @@ async def mqtt_loop(cfg: WorkerConfig, queue: asyncio.Queue[Item], stats: Stats,
                 delay = BACKOFF_MIN_S
                 stopper = asyncio.create_task(stop.wait())
                 messages = aiter(client.messages)
+                nxt = asyncio.create_task(_next(messages))
                 try:
                     while True:
-                        nxt = asyncio.create_task(_next(messages))
-                        done, _ = await asyncio.wait({nxt, stopper}, return_when=asyncio.FIRST_COMPLETED)
+                        healthcheck.touch()
+                        done, _ = await asyncio.wait(
+                            {nxt, stopper}, timeout=HEALTH_TOUCH_S, return_when=asyncio.FIRST_COMPLETED
+                        )
+                        if not done:
+                            continue  # idle (no traffic) but connected
                         if nxt not in done:
                             nxt.cancel()
                             with contextlib.suppress(asyncio.CancelledError, aiomqtt.MqttError):
                                 await nxt
                             return
                         msg = nxt.result()
+                        nxt = asyncio.create_task(_next(messages))
                         item = handle_message(str(msg.topic), msg.payload, stats)
                         if item is not None:
                             await queue.put(item)
                 finally:
                     stopper.cancel()
+                    nxt.cancel()
         except aiomqtt.MqttError as exc:
             log.warning("MQTT connection lost (%s); retrying in %.0f s", exc, delay)
             with contextlib.suppress(TimeoutError):

@@ -3,6 +3,10 @@
 !requirements.txt
 !constraints.txt
 !simulators/
-simulators/**/tests/
-simulators/**/__pycache__/
-simulators/**/*.pyc
+!ot-gateway/requirements.txt
+!ot-gateway/ot_gateway/
+!it-ingestion/requirements.txt
+!it-ingestion/it_ingestion/
+**/tests/
+**/__pycache__/
+**/*.pyc

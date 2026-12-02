@@ -21,18 +21,33 @@ services:
       timeout: 5s
       retries: 3
 
-  # --- Sprint 2–3: OT gateway (polls PC #2 Modbus/OPC UA, publishes to MQTT) ---
-  # ot-gateway:
-  #   build: ../ot-gateway
-  #   container_name: cr-ot-gateway
-  #   restart: unless-stopped
-  #   environment:
-  #     PLANT_HOST: ${PLANT_HOST}       # PC #2 static IP
-  #     MODBUS_PORT: "502"
-  #     OPCUA_ENDPOINT: opc.tcp://${PLANT_HOST}:4840
-  #     MQTT_HOST: mosquitto
-  #   depends_on:
-  #     - mosquitto
+  # --- US-301/US-304: OT gateway (OPC UA from PC #2 -> MQTT on this host) ---
+  ot-gateway:
+    build:
+      context: ..
+      dockerfile: ot-gateway/Dockerfile
+      args:
+        IMAGE_SOURCE: ${IMAGE_SOURCE:-}
+        IMAGE_REVISION: ${IMAGE_REVISION:-}
+    # Local/dev default; deploys set GATEWAY_IMAGE to the published digest-pinned ref (US-304).
+    image: ${GATEWAY_IMAGE:-citadel/ot-gateway:dev}
+    container_name: cr-ot-gateway
+    restart: unless-stopped
+    environment:
+      PLANT_HOST: ${PLANT_HOST:?PLANT_HOST must be set}   # PC #2 citadel-plant (OPC UA :4840, flow F8)
+      PLC_OPCUA_PORT: "4840"
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      SCAN_SECONDS: ${SCAN_SECONDS:-1.0}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      mosquitto:
+        condition: service_healthy
 
 volumes:
   mosquitto-data:

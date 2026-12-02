@@ -41,10 +41,10 @@
 ## US-304: Containerize & Digest-Pin Gateway and Ingestion · *3 h*
 *As a configuration manager, I want both services shipped like the plant image so that every node runs exactly what CI tested.*
 
-- [ ] Non-root, multi-stage, wheels-only Dockerfiles for `ot-gateway` and `it-ingestion` (same pattern as `simulators/Dockerfile`), with healthchecks
-- [ ] CI builds both, runs the end-to-end test against the containers, and on `main` publishes to `ghcr.io/<owner>/citadel-ot-gateway` and `…/citadel-it-ingestion`
+- [x] Non-root, multi-stage, wheels-only Dockerfiles for `ot-gateway` and `it-ingestion` (same pattern as `simulators/Dockerfile`, locked by `constraints.txt`), with healthchecks (heartbeat file on the `/tmp` tmpfs, touched on each publish / while subscribed; neither service listens on a port). Compose services enabled with read-only rootfs, `cap_drop: ALL`, `no-new-privileges`
+- [x] CI builds both, runs a full container pipeline smoke test (plant → gateway → Mosquitto → worker → TimescaleDB: healthy, uid 10001, ≥ 5 scans × 7 rows, clean-stop flush with 0 rows dropped), and on `main` publishes to `ghcr.io/<owner>/citadel-ot-gateway` and `…/citadel-it-ingestion`
 - [ ] Compose files reference them as `${…_IMAGE}` pinned `name:tag@sha256:…` in `docker-compose.control-room.yml` and `docker-compose.enterprise-it.yml`, digests recorded in `deploy/.env.example`
-- [ ] `docs/architecture.md` inventory updated
+- [x] `docs/architecture.md` inventory updated
 
 ---
 

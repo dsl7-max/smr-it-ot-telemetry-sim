@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import aiomqtt
 from asyncua import Client, ua
 
+from ot_gateway import healthcheck
 from ot_gateway.core import QOS_AT_LEAST_ONCE, GatewayCore
 from ot_gateway.opcua_source import READ_TAGS, HeartbeatHandler, ScanReadError, endpoint, read_scan
 from ot_gateway.payload import TOPIC_STATUS, encode, status_message
@@ -60,6 +61,7 @@ class MqttPublisher:
 
     async def publish(self, topic: str, payload: bytes, qos: int, retain: bool) -> None:
         await self._client.publish(topic, payload, qos=qos, retain=retain)
+        healthcheck.touch()  # publishing every scan period (GOOD or STALE) = alive
 
 
 async def _wait(stop: asyncio.Event, seconds: float) -> bool:

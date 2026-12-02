@@ -11,11 +11,11 @@ on:
 
 jobs:
   test:
-    name: Lint, types, tests + plant image (ruff, mypy, pytest, docker)
+    name: Lint, types, tests + images (ruff, mypy, pytest, docker)
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write   # US-206: publish the tested plant image to ghcr.io with GITHUB_TOKEN (no PAT, no Docker Hub)
+      packages: write   # US-206/US-304: publish the tested images to ghcr.io with GITHUB_TOKEN (no PAT, no Docker Hub)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -68,32 +68,73 @@ jobs:
       # US-205: side-by-side Modbus/OPC UA evidence table (read-only); exits non-zero on any mismatch.
       - name: Plant probe (both protocols, same scan)
         run: python -m simulators.plant_probe --host 127.0.0.1
-      # US-206: publish exactly the image that passed the smoke test (no rebuild), then record its digest.
-      # PC #4 pulls it by digest and streams it into the air gap (docs/network.md section 6).
-      - name: Publish plant image to ghcr.io
+      # US-304: build the gateway + ingestion images and run the whole pipeline as containers:
+      # plant container -> gateway container -> Mosquitto -> worker container -> TimescaleDB.
+      - name: Build gateway and ingestion images
+        run: |
+          set -eu
+          for svc in ot-gateway it-ingestion; do
+            docker build -f "$svc/Dockerfile" -t "citadel/$svc:dev" \
+              --build-arg IMAGE_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --build-arg IMAGE_REVISION="$GITHUB_SHA" .
+          done
+      - name: Container pipeline smoke test (PLC -> gateway -> MQTT -> worker -> TimescaleDB)
+        run: |
+          set -eu
+          docker exec test-tsdb psql -U postgres -c 'DROP TABLE IF EXISTS sensor_readings' -c 'DROP TABLE IF EXISTS alarm_events'
+          hard="--network host --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true"
+          docker run -d --name ci-ingest $hard -e MQTT_HOST=127.0.0.1 -e MQTT_PORT=51883 \
+            -e CITADEL_DB_DSN=postgresql://postgres:test@127.0.0.1:55432/postgres citadel/it-ingestion:dev
+          docker run -d --name ci-gateway $hard -e PLANT_HOST=127.0.0.1 -e MQTT_HOST=127.0.0.1 -e MQTT_PORT=51883 \
+            citadel/ot-gateway:dev
+          for c in ci-gateway ci-ingest; do
+            for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' $c)" = healthy ] && break; sleep 3; done
+            docker inspect -f "$c health={{.State.Health.Status}} user={{.Config.User}}" $c
+            test "$(docker inspect -f '{{.State.Health.Status}}' $c)" = healthy
+            test "$(docker exec $c id -u)" = "10001"
+          done
+          scans=0
+          for i in $(seq 1 30); do
+            scans="$(docker exec test-tsdb psql -U postgres -tAc 'SELECT count(DISTINCT time) FROM sensor_readings')"
+            [ "$scans" -ge 5 ] && break; sleep 2
+          done
+          echo "scans stored: $scans"; test "$scans" -ge 5
+          test "$(docker exec test-tsdb psql -U postgres -tAc \
+            'SELECT count(*) FROM (SELECT time FROM sensor_readings GROUP BY time HAVING count(*) <> 7) x')" = 0
+          docker stop -t 15 ci-gateway ci-ingest
+          docker logs ci-ingest 2>&1 | tail -n 3
+          docker logs ci-ingest 2>&1 | grep -q 'stopped: Stats(.*rows_dropped=0)'
+      # US-206/US-304: publish exactly the images that passed the smoke tests (no rebuild), then record digests.
+      # PC #4 pulls them by digest and streams them into the air gap (docs/network.md section 6).
+      - name: Publish images to ghcr.io
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/citadel-plant"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
           sha_tag="sha-${GITHUB_SHA::7}"
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag citadel/plant:dev "$image:$sha_tag"
-          docker tag citadel/plant:dev "$image:main"
-          docker push "$image:$sha_tag"
-          docker push "$image:main"
-          digest="$(docker buildx imagetools inspect "$image:$sha_tag" --format '{{json .Manifest}}' | jq -r .digest)"
-          case "$digest" in sha256:*) ;; *) echo "could not resolve pushed digest" >&2; exit 1 ;; esac
-          {
-            echo "### Plant image published"
-            echo ""
-            echo "Pin this in deploys (US-206):"
-            echo ""
-            echo "PLANT_IMAGE=$image:$sha_tag@$digest"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "PLANT_IMAGE=$image:$sha_tag@$digest"
+          { echo "### Images published"; echo ""; echo "Pin these in deploy/.env (US-206/US-304):"; echo ""; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          for pair in PLANT_IMAGE:citadel/plant:citadel-plant \
+                      GATEWAY_IMAGE:citadel/ot-gateway:citadel-ot-gateway \
+                      INGESTION_IMAGE:citadel/it-ingestion:citadel-it-ingestion; do
+            var="${pair%%:*}"; rest="${pair#*:}"; local_img="${rest%:*}:dev"; name="${rest##*:}"
+            image="ghcr.io/$owner/$name"
+            docker tag "$local_img" "$image:$sha_tag"
+            docker tag "$local_img" "$image:main"
+            docker push "$image:$sha_tag"
+            docker push "$image:main"
+            digest="$(docker buildx imagetools inspect "$image:$sha_tag" --format '{{json .Manifest}}' | jq -r .digest)"
+            case "$digest" in sha256:*) ;; *) echo "could not resolve digest for $image" >&2; exit 1 ;; esac
+            echo "$var=$image:$sha_tag@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
           docker logout ghcr.io
+      - name: Gateway and ingestion container logs
+        if: always()
+        run: |
+          docker logs ci-gateway 2>&1 | tail -n 40 || true
+          docker logs ci-ingest 2>&1 | tail -n 40 || true
       - name: Plant container logs
         if: always()
         run: docker compose -f deploy/docker-compose.plant.yml logs --no-color || true
