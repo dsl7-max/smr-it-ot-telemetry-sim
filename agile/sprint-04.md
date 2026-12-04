@@ -56,4 +56,4 @@ The PM's numbering replaces the backlog's Sprint 4 list: old US-403 (Grafana) is
 ---
 
 ## Session Log
-- **2026-12-03 (Session 1):** Drafted Sprint 4 and closed US-401: `002_views.sql` (wide, latest-scan and active-alarm views) applied by the worker, Grafana datasource and the *Citadel Plant Overview* dashboard provisioned from `deploy/grafana/`, and the full six-container chain verified live on PC #1. Next: US-403 (pull the three pinned images from ghcr.io and measure fault-to-panel latency).
+- **2026-12-03 (Session 1):** Drafted Sprint 4 and closed US-401: `002_views.sql` (wide, latest-scan and active-alarm views) applied by the worker, Grafana datasource and the *Citadel Plant Overview* dashboard provisioned from `deploy/grafana/`, and the full six-container chain verified live on PC #1 (CI green on `0bc6132`; fault trigger and reset seen on the dashboard). Next: US-403 (pull the three pinned images from ghcr.io and measure fault-to-panel latency).
