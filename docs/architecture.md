@@ -23,7 +23,7 @@ flowchart TB
     FW{{"Level 3.5 boundary = PC #4 NIC 2 · 10.10.0.30<br/>IP forwarding OFF · host firewall<br/>only MQTT :1883 + SSH :22 → PC #3"}}
 
     subgraph OT["Air-gapped OT LAN · 10.10.0.0/24 · Netgear R8000 · NO WAN"]
-        subgraph L23["PC #3 citadel-hmi · Purdue L2–3 · 34&quot; Curved HP AiO · 10.10.0.20"]
+        subgraph L23["PC #3 citadel-hmi · Purdue L2–3 · 34-inch Curved HP AiO · 10.10.0.20"]
             GW["OT Gateway<br/>OPC UA subscription → MQTT"]
             HMI["FactoryTalk Optix<br/>Widescreen Operator HMI"]
             MQ["Mosquitto MQTT :1883"]
