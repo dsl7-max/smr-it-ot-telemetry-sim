@@ -41,6 +41,7 @@ At the end of every coding session:
 /simulators         PC #2 L0–1: Citadel reactor simulator, Virtual PLC (Python)
 /ot-gateway         PC #3 L2–3: Modbus/OPC UA → MQTT bridge
 /it-ingestion       PC #4 L4:   MQTT → TimescaleDB worker
+/control-room/optix PC #3 L2–3: FactoryTalk Optix HMI project (native Windows), OPC UA binding checklist
 /deploy             docker-compose.{plant,control-room,enterprise-it}.yml, setup-firewall.ps1, mosquitto config, .env.example
 /.github/workflows  deploy.yml — pytest → deploy (gated by RUNNERS_READY; PC #4 jump-host rework in US-406)
 /docs               architecture.md, network.md, tag-map.md (Modbus/OPC UA register map; test-enforced)

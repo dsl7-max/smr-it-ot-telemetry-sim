@@ -1,0 +1,14 @@
+# FactoryTalk Optix: keep project sources (*.optix, Nodes/, ProjectFiles/), drop generated and secret files.
+bin/
+obj/
+.vs/
+*.user
+*.suo
+Logs/
+*.log
+# OPC UA certificate stores and keys: never commit (US-503 creates real ones)
+PKI/
+*.pfx
+*.der
+*.pem
+*.key
