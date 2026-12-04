@@ -50,14 +50,14 @@ flowchart LR
 | #3 | Citadel Control Room | L2–3 | Air-gapped OT 10.10.0.20 | FactoryTalk Optix HMI, OT gateway, Mosquitto (:1883) |
 | #4 | Enterprise IT & Analytics | L4 | Dual-NIC 192.168.1.244 + 10.10.0.30 | Ingestion worker, TimescaleDB (:5432), Grafana (:3000), Actions runner / jump-host |
 
-Diagram: [`docs/architecture.md`](docs/architecture.md) · Network & firewall: [`docs/network.md`](docs/network.md) · Tag map: [`docs/tag-map.md`](docs/tag-map.md) · Compliance & interview guide: [`docs/compliance-and-interview-guide.md`](docs/compliance-and-interview-guide.md) · Plan: [`agile/backlog.md`](agile/backlog.md) · Latest sprint: [`agile/sprint-02.md`](agile/sprint-02.md)
+Diagram: [`docs/architecture.md`](docs/architecture.md) · Network & firewall: [`docs/network.md`](docs/network.md) · Tag map: [`docs/tag-map.md`](docs/tag-map.md) · Compliance & interview guide: [`docs/compliance-and-interview-guide.md`](docs/compliance-and-interview-guide.md) · Operator cheat sheet: [`docs/operator-cheat-sheet.md`](docs/operator-cheat-sheet.md) · MQTT contract: [`docs/mqtt-schema.md`](docs/mqtt-schema.md) · Plan: [`agile/backlog.md`](agile/backlog.md) · Latest sprint: [`agile/sprint-04.md`](agile/sprint-04.md)
 
 ## Build Progress
 
 * **Sprint 1 — Foundation, Topology & Pipeline** *(Complete)*: 4-PC Purdue topology, firewall baseline, CI pipeline and backlog.
 * **Sprint 2 — Containerized Plant Floor & Virtual PLC (PC #2)** *(Complete)*: coupled reactor physics (power → core temperature → helium pressure), physical radiation zones (vault ~1.5 µSv/h rising to 25–80 µSv/h on a fault, control room steady at ~0.20 µSv/h) and a fault trigger, served as unit-suffixed tags over **Modbus TCP (`:502`)** and **OPC UA (`:4840`)** from the same PLC scan. Shipped as a non-root, read-only container, built and smoke-tested in CI and published to `ghcr.io` pinned by SHA-256 digest; `plant_probe` verifies both protocols agree.
-* **Sprint 3 — Control Room Gateway & Enterprise Ingestion (PC #3 → PC #4)** *(Next)*: OT gateway polling Modbus and publishing to Mosquitto MQTT, the MQTT schema, and the PC #4 ingestion worker writing to TimescaleDB across the Level 3.5 boundary.
-* **Sprint 4 — Operator HMI, Dashboards & Zero-Touch Deployment** *(Planned)*: FactoryTalk Optix screens over OPC UA, Grafana dashboards as code, and the single self-hosted runner on dual-NIC PC #4 deploying into the air-gapped OT LAN (`US-406`).
+* **Sprint 3 — Control Room Gateway & Enterprise Ingestion (PC #3 → PC #4)** *(Complete)*: OT gateway reading each PLC scan over OPC UA and publishing it to Mosquitto MQTT with stale-scan and vault-fault alarms, and the PC #4 ingestion worker storing it idempotently in TimescaleDB across the Level 3.5 boundary. Both ship as non-root images, tested end to end in CI and pinned by digest on `ghcr.io`.
+* **Sprint 4 — Operator HMI, Dashboards & Zero-Touch Deployment** *(In progress)*: Grafana dashboards as code *(done: live KPI, trend, radiation and alarm panels)*, FactoryTalk Optix screens over OPC UA, and the single self-hosted runner on dual-NIC PC #4 deploying into the air-gapped OT LAN (`US-406`).
 * **Sprints 5–6 — Alarms, Scenarios, Hardening & Live Demo** *(Planned, MVP Dec 31, 2026)*.
 
 ## Quick Start (PC #1)
@@ -77,6 +77,8 @@ docker compose -f deploy/docker-compose.plant.yml up -d --build --wait
 python -m simulators.plant_probe --host localhost          # add --trigger-fault / --clear-fault
 docker compose -f deploy/docker-compose.plant.yml down
 ```
+
+To run the whole chain with the Grafana dashboard, see the [operator cheat sheet](docs/operator-cheat-sheet.md).
 
 ## Deployment
 
