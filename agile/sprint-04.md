@@ -19,11 +19,11 @@
 - [x] Wired into `deploy/docker-compose.enterprise-it.yml` (Grafana stays SHA-256 pinned)
 - [x] Local smoke on PC #1: full chain `plant → ot-gateway → mosquitto → it-ingestion → timescaledb → grafana`, dashboard live at `http://localhost:3000` (datasource health OK, latest scan about 2 s old)
 
-## US-403: Digest Pull & End-to-End Latency Check · *2 h*
+## US-403: Digest Pull & End-to-End Latency Check · *2 h* ✅
 *As a configuration manager, I want proof that the pinned images are exactly what runs, and how fast an event reaches the dashboard.*
 
-- [ ] Pull all three `@sha256:` refs from `deploy/.env.example` straight from ghcr.io (anonymous once the packages are public) and run the chain from them with `--pull never`
-- [ ] Measure and document end-to-end latency: PLC fault trigger → `alarm_events` row → Grafana panel update (budget: PLC scan + batch window + dashboard refresh)
+- [x] Pull all three `@sha256:` refs from `deploy/.env.example` straight from ghcr.io (anonymous once the packages are public) and run the chain from them with `--pull never`. Anonymous pulls verified (after `docker logout`, digest matched, uid 10001). Pins moved from `sha-4c6f2c9` to `sha-3ef0918`, because the older ingestion image predates `002_views.sql`; the whole chain ran healthy from the new pins
+- [x] Measure and document end-to-end latency: PLC fault trigger → `alarm_events` row → Grafana panel update (budget: PLC scan + batch window + dashboard refresh). 10 cycles: trigger → DB and → Grafana query 1.96 s median / 2.38 s max; on screen ≤ 3.4 s; steady state p95 1.54 s (`architecture.md`, README)
 
 ## US-402: FactoryTalk Optix Operator HMI on PC #3 · *6 h*
 *As a reactor operator, I want a widescreen HMI on the control-room PC so that I can watch and drive the plant over OPC UA.*
@@ -57,3 +57,4 @@ The PM's numbering replaces the backlog's Sprint 4 list: old US-403 (Grafana) is
 
 ## Session Log
 - **2026-12-03 (Session 1):** Drafted Sprint 4 and closed US-401: `002_views.sql` (wide, latest-scan and active-alarm views) applied by the worker, Grafana datasource and the *Citadel Plant Overview* dashboard provisioned from `deploy/grafana/`, and the full six-container chain verified live on PC #1 (CI green on `0bc6132`; fault trigger and reset seen on the dashboard). Next: US-403 (pull the three pinned images from ghcr.io and measure fault-to-panel latency).
+- **2026-12-03 (Session 1, cont.):** Closed US-403: all three images pulled anonymously from the now-public ghcr.io packages by digest (pins bumped to `sha-3ef0918` so the views ship), the chain ran from them with `--pull never`, and fault-to-dashboard latency measured at 1.96 s median (2.38 s max) with store-and-forward confirmed (19 queued scans delivered, none lost). Next: US-402 (FactoryTalk Optix HMI on PC #3).

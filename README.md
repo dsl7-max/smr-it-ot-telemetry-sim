@@ -78,6 +78,8 @@ python -m simulators.plant_probe --host localhost          # add --trigger-fault
 docker compose -f deploy/docker-compose.plant.yml down
 ```
 
+**Measured latency (US-403):** a vault fault triggered at the PLC shows up in TimescaleDB and on the Grafana panel query in **1.96 s median (2.38 s max, 10 runs)**, and on screen within about 3.4 s including the 1 s dashboard refresh. That ran from the public `ghcr.io` images pinned by digest; details in [`docs/architecture.md`](docs/architecture.md#measured-end-to-end-latency-us-403-2026-12-03).
+
 To run the whole chain with the Grafana dashboard, see the [operator cheat sheet](docs/operator-cheat-sheet.md).
 
 ## Deployment

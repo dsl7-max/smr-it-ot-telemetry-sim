@@ -25,6 +25,18 @@ docker ps --format "table {{.Names}}\t{{.Status}}"   # all six should say (healt
 
 Add `--build` after `up -d` after changing code, so the images are rebuilt.
 
+## Run the published images instead (no local build)
+
+Keep the `*_IMAGE` pins in `deploy\.env` (the ghcr.io packages are public, no login needed), then:
+
+```powershell
+docker compose --env-file deploy\.env -f deploy\docker-compose.plant.yml up -d --no-build
+docker compose --env-file deploy\.env -f deploy\docker-compose.control-room.yml up -d --no-build
+docker compose --env-file deploy\.env -f deploy\docker-compose.enterprise-it.yml up -d --no-build
+```
+
+Start enterprise-it first if you don't want the worker to catch up on queued scans (it will anyway, nothing is lost).
+
 ## Dashboard
 
 Open **http://localhost:3000** and log in as `admin` with `GRAFANA_ADMIN_PASSWORD` from `deploy\.env`.

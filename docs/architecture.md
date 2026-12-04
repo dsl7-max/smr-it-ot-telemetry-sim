@@ -67,6 +67,22 @@ flowchart TB
 3. **L3.5 (PC #4 NIC 2):** PC #4 initiates the only data connection into OT — an MQTT subscription to `10.10.0.20:1883`. IP forwarding is disabled, so PC #4 never routes between networks; PC #4 ↔ PC #2 is blocked at both ends.
 4. **L4 (PC #4):** Ingestion worker writes to TimescaleDB hypertables; Grafana serves dashboards to the corporate LAN on :3000.
 
+### Measured end-to-end latency (US-403, 2026-12-03)
+
+Measured on PC #1 with every service in containers on one Docker host, running the **published, digest-pinned images** (`sha-3ef0918`, pulled anonymously from ghcr.io, started with `--pull never`). The test ran 10 fault cycles: `TriggerFault` over OPC UA, then polling every 20 ms for the `VAULT_FAULT` row in TimescaleDB and for the *Active alarms* panel query through Grafana's API.
+
+| Stage | min | median | max | What sets it |
+|-------|-----|--------|-----|--------------|
+| Fault trigger → PLC scan (SourceTimestamp) | 0.35 s | 0.73 s | 0.88 s | waits for the next 1 s PLC scan |
+| PLC scan → DB commit (`ingested_at - time`) | 0.09 s | 1.08 s | 1.55 s | worker batch window (`BATCH_SECONDS=1`); gateway + MQTT add only milliseconds |
+| **Fault trigger → row visible in TimescaleDB** | **0.79 s** | **1.96 s** | **2.37 s** | sum of the two above |
+| **Fault trigger → Grafana panel query returns it** | **0.80 s** | **1.96 s** | **2.38 s** | Grafana adds ~10 ms |
+| On-screen panel update | | | **≤ 3.4 s** | plus up to the 1 s dashboard refresh |
+
+Steady-state telemetry over 1,183 GOOD rows (about 3 minutes): PLC scan → DB commit p50 1.10 s, p95 1.54 s, max 1.56 s. The latency budget is therefore about **one scan plus one batch window**. Lowering `BATCH_SECONDS` trades insert efficiency for speed. The vault dose rate itself then ramps over about 5 s (`fault_ramp_s`, plant physics, not pipeline delay).
+
+**Store-and-forward observed:** the gateway started about 20 s before the worker in this run. The worker's persistent MQTT session made Mosquitto hold those 19 scans (133 rows) and deliver them on connect, all stored, with none lost or duplicated. Those rows show `ingested_at - time` up to about 22 s and are excluded from the steady-state figures. Cross-PC numbers (two real hops across L3.5) are re-measured in US-406.
+
 ## CI/CD Flow
 
 `git push` (PC #1) → GitHub Actions `test` job (GitHub-hosted: ruff lint + format check, mypy --strict, pytest) → on pass, deploy jobs run on the **single self-hosted runner on PC #4**:
