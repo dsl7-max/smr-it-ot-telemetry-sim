@@ -80,7 +80,7 @@ jobs:
       - name: Container pipeline smoke test (PLC -> gateway -> MQTT -> worker -> TimescaleDB)
         run: |
           set -eu
-          docker exec test-tsdb psql -U postgres -c 'DROP TABLE IF EXISTS sensor_readings' -c 'DROP TABLE IF EXISTS alarm_events'
+          docker exec test-tsdb psql -U postgres -c 'DROP VIEW IF EXISTS v_active_alarms, v_latest_scan, v_readings_wide' -c 'DROP TABLE IF EXISTS sensor_readings' -c 'DROP TABLE IF EXISTS alarm_events'
           hard="--network host --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true"
           docker run -d --name ci-ingest $hard -e MQTT_HOST=127.0.0.1 -e MQTT_PORT=51883 \
             -e CITADEL_DB_DSN=postgresql://postgres:test@127.0.0.1:55432/postgres citadel/it-ingestion:dev

@@ -1,0 +1,20 @@
+# US-401: TimescaleDB datasource, provisioned as code. Values come from the container environment
+# (docker-compose.enterprise-it.yml); the password is never committed.
+# TODO(US-503): switch to a read-only role for Grafana.
+apiVersion: 1
+datasources:
+  - name: Citadel TimescaleDB
+    uid: citadel-tsdb
+    type: grafana-postgresql-datasource
+    url: timescaledb:5432
+    user: ${POSTGRES_USER}
+    isDefault: true
+    editable: false
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: true
+      maxOpenConns: 10
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}

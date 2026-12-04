@@ -39,6 +39,7 @@ needs_all = pytest.mark.skipif(not (DSN and MQTT_HOST), reason="needs CITADEL_TE
 def fresh_db() -> Iterator[None]:
     """Empty database; the worker under test must create the schema itself."""
     with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(b"DROP VIEW IF EXISTS v_active_alarms, v_latest_scan, v_readings_wide")
         for table in (b"sensor_readings", b"alarm_events"):  # one hypertable per DROP
             c.execute(b"DROP TABLE IF EXISTS " + table)
     yield

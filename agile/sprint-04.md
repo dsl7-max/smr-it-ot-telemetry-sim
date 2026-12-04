@@ -1,0 +1,59 @@
+# Sprint 04 — Executive Dashboards, Operator HMI & Workshop Rollout
+
+> **Status: DIRECTED by Strategic PM (2026-12-03).** Priority order: US-401 → US-403 → US-402 → US-406 (dashboards live on PC #1 before the workshop PCs are unboxed).
+
+**Dates:** Dec 3 – Dec 13, 2026 (Sprint 3 closed early) · **Capacity:** ~18 h · **MVP deadline:** Dec 31, 2026
+**Sprint Goal:** Live Citadel dashboards in Grafana (provisioned as code) fed by the full container chain, digest-pinned images proven pullable from ghcr.io with measured end-to-end latency, the Optix operator HMI on PC #3, and one `git push` deploying all three stacks to the workshop PCs.
+
+**Definition of Done (every story):** `ruff check`, `ruff format --check` and `mypy --strict` clean; pytest green; new deps pinned `==`, ≥2 weeks old and added to `constraints.txt`; docs (`architecture.md`, `network.md`) kept in sync with any port/container change.
+
+---
+
+## US-401: Grafana Provisioned as Code + Wide SQL View · *5 h* ✅
+*As an executive or analyst, I want live dashboards that rebuild themselves from the repo so that every PC #4 deploy shows the same, reviewed views.*
+
+- [x] `it-ingestion/it_ingestion/sql/002_views.sql`, idempotent (`CREATE OR REPLACE VIEW`), applied by `it_ingestion.schema` after `001_schema.sql` (so the worker installs it at startup): `v_readings_wide` (one row per scan, one column per tag, names identical to the tag map), `v_latest_scan`, `v_active_alarms`
+- [x] pytest: static (views use `OR REPLACE`, every PLC tag has a column) and live (pivot correct, latest scan, active alarms follow RAISED/CLEARED, apply twice); dashboard tests: every panel uses the provisioned datasource, names only real tags, and every panel query runs against the live schema)
+- [x] `/deploy/grafana/provisioning/`: TimescaleDB datasource (password from the environment, never committed) and a dashboard provider; dashboard JSON in `/deploy/grafana/dashboards/`
+- [x] Citadel dashboard: Executive KPI gauges (power, core temp, helium pressure/flow, data freshness), reactor and helium-loop trends, two-zone radiation shielding comparison (vault vs control room), stale-data and vault-fault alarm panels; set as Grafana home
+- [x] Wired into `deploy/docker-compose.enterprise-it.yml` (Grafana stays SHA-256 pinned)
+- [x] Local smoke on PC #1: full chain `plant → ot-gateway → mosquitto → it-ingestion → timescaledb → grafana`, dashboard live at `http://localhost:3000` (datasource health OK, latest scan about 2 s old)
+
+## US-403: Digest Pull & End-to-End Latency Check · *2 h*
+*As a configuration manager, I want proof that the pinned images are exactly what runs, and how fast an event reaches the dashboard.*
+
+- [ ] Pull all three `@sha256:` refs from `deploy/.env.example` straight from ghcr.io (anonymous once the packages are public) and run the chain from them with `--pull never`
+- [ ] Measure and document end-to-end latency: PLC fault trigger → `alarm_events` row → Grafana panel update (budget: PLC scan + batch window + dashboard refresh)
+
+## US-402: FactoryTalk Optix Operator HMI on PC #3 · *6 h*
+*As a reactor operator, I want a widescreen HMI on the control-room PC so that I can watch and drive the plant over OPC UA.*
+
+- [ ] Optix project for the 34" curved display, versioned in `/control-room/optix/` with export/import notes
+- [ ] Bound to the Virtual PLC over OPC UA (`opc.tcp://${PLANT_HOST}:4840/citadel/plant`): live gauges for all plant tags and the heartbeat
+- [ ] Setpoint control (power setpoint) and `TriggerFault` / `ClearFault` buttons calling the PLC methods
+
+## US-406: Workshop Hardware Provisioning & Jump-Host CD · *5 h*
+*As the platform owner, I want the four workshop PCs wired and deployed from one `git push`.*
+
+- [ ] Offline Netgear R8000 setup for the OT segment (10.10.0.0/24, no WAN)
+- [ ] `deploy/setup-firewall.ps1` applied and `-VerifyOnly` PASS on PCs #2 (`Plant`), #3 (`ControlRoom`), #4 (`EnterpriseIT`); `docs/network.md` §7 matrix recorded, including the negative checks (PC #4 ↛ PC #2)
+- [ ] `plant_probe` from PC #3 → PC #2 PASS (same scan), table recorded here
+- [ ] One self-hosted runner on PC #4 (`self-hosted, windows, enterprise-it`); `deploy.yml` reworked for the jump-host flow (digest pull → `docker save | ssh … docker load` → `--pull never`), detailed sub-tasks in `backlog.md`
+- [ ] Secrets/variables configured and `RUNNERS_READY=true`; one push deploys all three stacks healthy
+
+---
+
+## Backlog alignment
+
+The PM's numbering replaces the backlog's Sprint 4 list: old US-403 (Grafana) is now US-401, old US-404 (latency) folds into US-403 together with the digest-pull check, old US-401/US-402 (Optix project + versioning) merge into US-402, and US-406 keeps its number and sub-tasks.
+
+## Risks
+
+- **Grafana provisioning on the air-gapped deploy:** PC #4 is IT-side (it hosts the runner), so its compose file may use repo files; if Grafana moves behind the jump-host later, bake the provisioning into an image like Mosquitto (US-406).
+- **Optix licensing / trial limits** on PC #3 may constrain project size or runtime duration.
+- **Hardware unknowns:** NIC naming, Windows firewall profiles and Docker on PCs #2/#3 (Desktop vs WSL engine) are first touched this sprint.
+
+---
+
+## Session Log
+- **2026-12-03 (Session 1):** Drafted Sprint 4 and closed US-401: `002_views.sql` (wide, latest-scan and active-alarm views) applied by the worker, Grafana datasource and the *Citadel Plant Overview* dashboard provisioned from `deploy/grafana/`, and the full six-container chain verified live on PC #1. Next: US-403 (pull the three pinned images from ghcr.io and measure fault-to-panel latency).

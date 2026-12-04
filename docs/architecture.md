@@ -52,11 +52,11 @@ flowchart TB
 |----|---------------|--------|--------------|-------------|---------|------|--------|
 | #1 Dev & CI | `citadel-dev` · 192.168.1.177 | — | — | — | VS Code, Claude Code, Git | — | Active |
 | #2 Citadel Plant | `citadel-plant` · 10.10.0.10 | L0–1 | `docker-compose.plant.yml` | PC #4 → SSH ProxyJump via PC #3 | **citadel-plant** container `plant-virtual-plc`, image `citadel/plant` (`simulators/Dockerfile`, base `python:3.12.16-slim-trixie@sha256:5e2b…`). One process: reactor model (`simulators/citadel_reactor.py`) + Virtual PLC serving Modbus TCP and OPC UA (`opc.tcp://…:4840/citadel/plant`) from one latched scan; map in [`tag-map.md`](tag-map.md). Non-root (uid 10001), read-only rootfs, all capabilities dropped, HEALTHCHECK on both ports, no volumes | 502/tcp → container 5020; 4840/tcp | Containerized (US-204); built + smoke-tested in CI, published to ghcr.io by digest (US-206) |
-| #3 Control Room | `citadel-hmi` · 10.10.0.20 | L2–3 | `docker-compose.control-room.yml` | PC #4 → SSH | mosquitto (`eclipse-mosquitto:2.0.20@sha256:2142…`) | 1883/tcp | Scaffolded |
+| #3 Control Room | `citadel-hmi` · 10.10.0.20 | L2–3 | `docker-compose.control-room.yml` | PC #4 → SSH | mosquitto (`eclipse-mosquitto:2.0.20@sha256:2142…`) | 1883/tcp | Live (US-301) |
 | | | | | | ot-gateway (`ghcr.io/…/citadel-ot-gateway`, `GATEWAY_IMAGE` digest pin; non-root, read-only, heartbeat-file healthcheck) | — (outbound only: PC #2 :4840, local :1883) | Built + smoke-tested in CI (US-304) |
 | | | | | (manual) | FactoryTalk Optix (native Windows) | — | Planned (Sprint 4) |
-| #4 Enterprise IT | `citadel-it` · 192.168.1.244 (NIC 1) / 10.10.0.30 (NIC 2) | L4 | `docker-compose.enterprise-it.yml` | PC #4 runner (local) | timescaledb (`2.17.2-pg16@sha256:4e45…`) | 5432/tcp | Scaffolded |
-| | | | | | grafana (`grafana-oss:11.3.0@sha256:a0f8…`) | 3000/tcp | Scaffolded |
+| #4 Enterprise IT | `citadel-it` · 192.168.1.244 (NIC 1) / 10.10.0.30 (NIC 2) | L4 | `docker-compose.enterprise-it.yml` | PC #4 runner (local) | timescaledb (`2.17.2-pg16@sha256:4e45…`); schema `001_schema.sql` + views `002_views.sql` applied by it-ingestion at startup | 5432/tcp | Live (US-302/303/401) |
+| | | | | | grafana (`grafana-oss:11.3.0@sha256:a0f8…`), provisioned from `deploy/grafana/` (TimescaleDB datasource + *Citadel Plant Overview* home dashboard on views `v_readings_wide`, `v_latest_scan`, `v_active_alarms`; telemetry/update checks off) | 3000/tcp | Live with dashboards (US-401) |
 | | | | | | it-ingestion (`ghcr.io/…/citadel-it-ingestion`, `INGESTION_IMAGE` digest pin; non-root, read-only, heartbeat-file healthcheck) | — (outbound only: PC #3 :1883, local :5432) | Built + smoke-tested in CI (US-304) |
 | #4 Enterprise IT | | — | — | — | GitHub Actions self-hosted runner (`self-hosted, windows, enterprise-it`) | outbound 443 | Planned (US-406) |
 

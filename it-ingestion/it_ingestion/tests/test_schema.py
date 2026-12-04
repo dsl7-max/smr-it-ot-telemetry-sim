@@ -9,10 +9,11 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
+from ot_gateway.opcua_source import PLANT_TAGS
 
 from it_ingestion import schema
 from simulators.virtual_plc.tag_map import FAULT_TRIGGER, INPUT_REGISTERS, PLC_HEARTBEAT_COUNT
@@ -22,6 +23,8 @@ needs_db = pytest.mark.skipif(not DSN, reason="CITADEL_TEST_DB_DSN not set (need
 
 TAG_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")  # mirrors the CHECK constraint in 001_schema.sql
 T0 = datetime(2026, 11, 30, 12, 0, 0, tzinfo=UTC)
+SCRIPTS = ["001_schema.sql", "002_views.sql"]
+DROP_VIEWS = b"DROP VIEW IF EXISTS v_active_alarms, v_latest_scan, v_readings_wide"
 
 
 # --- static -------------------------------------------------------------------------------------
@@ -41,6 +44,8 @@ def test_every_create_is_idempotent() -> None:
     sql = _all_sql()
     creates = re.findall(r"\bCREATE\s+(?:TABLE|INDEX|EXTENSION)\b(?!\s+IF NOT EXISTS)", sql, re.IGNORECASE)
     assert creates == [], "every CREATE must use IF NOT EXISTS"
+    views = re.findall(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?VIEW\b", sql, re.IGNORECASE)
+    assert views and all("REPLACE" in v.upper() for v in views), "every view must be CREATE OR REPLACE"
     for fn in ("create_hypertable", "add_compression_policy", "add_retention_policy"):
         for call in re.findall(rf"{fn}\([^;]*\)", sql):
             assert "if_not_exists => TRUE" in call, call
@@ -57,6 +62,12 @@ def test_every_plc_tag_name_is_storable() -> None:
         assert TAG_RE.fullmatch(tag), tag
 
 
+def test_wide_view_has_a_column_per_stored_tag() -> None:
+    views = dict(schema.schema_scripts())["002_views.sql"]
+    for tag in (*PLANT_TAGS, FAULT_TRIGGER):
+        assert f"WHERE tag = '{tag}') AS \"{tag}\"" in views, tag
+
+
 def test_dsn_from_env() -> None:
     assert schema.dsn_from_env({}) == ""  # libpq PG* fallback
     assert schema.dsn_from_env({"CITADEL_DB_DSN": "postgresql://x"}) == "postgresql://x"
@@ -68,6 +79,7 @@ def test_dsn_from_env() -> None:
 @pytest.fixture
 def conn() -> Iterator[psycopg.Connection[tuple[object, ...]]]:
     with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(DROP_VIEWS)  # views depend on the hypertables
         for table in (b"sensor_readings", b"alarm_events"):  # one hypertable per DROP
             c.execute(b"DROP TABLE IF EXISTS " + table)
         schema.apply_schema(c)
@@ -82,7 +94,7 @@ def _scalar(conn: psycopg.Connection[tuple[object, ...]], sql: bytes) -> object:
 
 @needs_db
 def test_schema_applies_twice(conn: psycopg.Connection[tuple[object, ...]]) -> None:
-    assert schema.apply_schema(conn) == ["001_schema.sql"]  # second run: no error, no change
+    assert schema.apply_schema(conn) == SCRIPTS  # second run: no error, no change
     hypertables = conn.execute(
         b"SELECT hypertable_name, compression_enabled FROM timescaledb_information.hypertables ORDER BY 1"
     ).fetchall()
@@ -147,5 +159,48 @@ def test_reapply_after_chunks_are_compressed(conn: psycopg.Connection[tuple[obje
     )
     compressed = conn.execute(b"SELECT compress_chunk(c) FROM show_chunks('sensor_readings') c").fetchall()
     assert len(compressed) == 1
-    assert schema.apply_schema(conn) == ["001_schema.sql"]
+    assert schema.apply_schema(conn) == SCRIPTS
     assert _scalar(conn, b"SELECT count(*) FROM sensor_readings") == 1
+
+
+def _reading(conn: psycopg.Connection[tuple[object, ...]], time: datetime, tag: str, value: float, hb: int) -> None:
+    conn.execute(
+        b"INSERT INTO sensor_readings (time, tag, value, quality, plc_heartbeat) VALUES (%s, %s, %s, 'GOOD', %s)",
+        (time, tag, value, hb),
+    )
+
+
+def _alarm(conn: psycopg.Connection[tuple[object, ...]], time: datetime, alarm: str, state: str) -> None:
+    conn.execute(
+        b"INSERT INTO alarm_events (time, alarm, state, tag, value, message) VALUES (%s, %s, %s, 'X', NULL, '')",
+        (time, alarm, state),
+    )
+
+
+@needs_db
+def test_wide_and_latest_views(conn: psycopg.Connection[tuple[object, ...]]) -> None:
+    t1 = T0 + timedelta(seconds=1)
+    for i, tag in enumerate((*PLANT_TAGS, FAULT_TRIGGER)):
+        _reading(conn, T0, tag, float(i), 10)
+        _reading(conn, t1, tag, float(i) + 100, 11)
+    cur = conn.execute(b'SELECT time, plc_heartbeat, "CORE_TEMP_C", "FAULT_TRIGGER" FROM v_readings_wide ORDER BY time')
+    core = (*PLANT_TAGS, FAULT_TRIGGER).index("CORE_TEMP_C")
+    fault = len(PLANT_TAGS)
+    assert cur.fetchall() == [(T0, 10, float(core), float(fault)), (t1, 11, core + 100.0, fault + 100.0)]
+    latest = conn.execute(b"SELECT time, plc_heartbeat, age_s > 0 FROM v_latest_scan").fetchall()
+    assert latest == [(t1, 11, True)]
+
+
+@needs_db
+def test_active_alarms_follow_the_last_transition(conn: psycopg.Connection[tuple[object, ...]]) -> None:
+    def active() -> list[object]:
+        return [r[0] for r in conn.execute(b"SELECT alarm FROM v_active_alarms ORDER BY alarm").fetchall()]
+
+    assert active() == []
+    _alarm(conn, T0, "VAULT_FAULT", "RAISED")
+    _alarm(conn, T0, "STALE_SCAN", "RAISED")
+    assert active() == ["STALE_SCAN", "VAULT_FAULT"]
+    _alarm(conn, T0 + timedelta(seconds=5), "STALE_SCAN", "CLEARED")
+    assert active() == ["VAULT_FAULT"]
+    _alarm(conn, T0 + timedelta(seconds=9), "VAULT_FAULT", "CLEARED")
+    assert active() == []

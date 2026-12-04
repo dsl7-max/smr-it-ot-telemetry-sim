@@ -1,0 +1,11 @@
+# US-401: load every dashboard JSON baked from the repo; edits in the UI are not saved back.
+apiVersion: 1
+providers:
+  - name: citadel
+    folder: Citadel
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
