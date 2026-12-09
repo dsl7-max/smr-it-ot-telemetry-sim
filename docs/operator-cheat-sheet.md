@@ -48,6 +48,8 @@ The *Citadel Plant Overview* is the home page and refreshes every second.
 .venv\Scripts\python.exe -m simulators.plant_probe --host localhost                 # read-only, both protocols
 .venv\Scripts\python.exe -m simulators.plant_probe --host localhost --trigger-fault # vault radiation spike
 .venv\Scripts\python.exe -m simulators.plant_probe --host localhost --clear-fault
+.venv\Scripts\python.exe -m simulators.hmi_preflight --host localhost                  # Optix contract check (before opening Optix)
+.venv\Scripts\python.exe -m simulators.hmi_preflight --host localhost --exercise-fault # + call TriggerFault / ClearFault
 ```
 
 ## Stop all 3 stacks cleanly

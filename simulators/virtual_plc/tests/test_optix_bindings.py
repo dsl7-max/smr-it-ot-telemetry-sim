@@ -7,11 +7,13 @@ from pathlib import Path
 
 from simulators.virtual_plc.tag_map import OPCUA_ENDPOINT_PATH, OPCUA_METHODS, OPCUA_NAMESPACE_URI, OPCUA_VARIABLES
 
+CHECKBOX_ROW = re.compile(r"^\| \[[ xX]\] \|")
 DOC = Path(__file__).resolve().parents[3] / "control-room" / "optix" / "README.md"
 
 
 def _rows(text: str) -> list[list[str]]:
-    return [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("| [ ] |")]
+    """Checklist rows, ticked or not (`| [ ] |` / `| [x] |`), split into cells."""
+    return [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines() if CHECKBOX_ROW.match(line)]
 
 
 def test_every_variable_is_bound_with_the_right_path_type_and_access() -> None:
@@ -29,6 +31,13 @@ def test_every_method_is_bound_on_its_object() -> None:
     assert set(rows) == {name for name, _ in OPCUA_METHODS}
     for name, folder in OPCUA_METHODS:
         assert rows[name][3] == "/".join(folder), name
+
+
+def test_ticking_a_row_keeps_it_parsed() -> None:
+    assert _rows("| [x] | Gauge | `CORE_TEMP_C` |\n| [ ] | Lamp | `X` |\n| Done | header |") == [
+        ["[x]", "Gauge", "`CORE_TEMP_C`"],
+        ["[ ]", "Lamp", "`X`"],
+    ]
 
 
 def test_connection_endpoints_and_namespace() -> None:

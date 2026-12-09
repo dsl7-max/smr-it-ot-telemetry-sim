@@ -2,7 +2,7 @@
 
 Widescreen operator HMI for the 34" curved display on PC #3 `citadel-hmi` (Purdue L2–3). It runs **natively on Windows** (not in a container) and talks straight to the Virtual PLC on PC #2 over OPC UA (flow F8 in [`docs/network.md`](../../docs/network.md)). The tag contract it binds to is [`docs/tag-map.md`](../../docs/tag-map.md); the binding table below is test-enforced against the code (`simulators/virtual_plc/tests/test_optix_bindings.py`).
 
-Status: **scaffold**. The Optix project itself is created in FactoryTalk Optix Studio and committed into this folder.
+Status: **scaffold + server-side preflight** (`simulators/hmi_preflight.py`). The Optix project itself is created in FactoryTalk Optix Studio and committed into this folder.
 
 ## 1. Install (next session)
 
@@ -23,6 +23,10 @@ In Optix Studio: **Communication → New → OPC UA client**, then set:
 
 - **Local:** start the plant first (`docker compose --env-file deploy\.env -f deploy\docker-compose.plant.yml up -d`, see the [operator cheat sheet](../../docs/operator-cheat-sheet.md)), then **Browse** the server in Optix to import the nodes.
 - **Workshop:** PC #2's firewall only admits PC #3 (10.10.0.20) on :4840, so connect from PC #3 itself. Check reachability first: `Test-NetConnection 10.10.0.10 -Port 4840`.
+- **Preflight first:** before importing nodes, prove the server side of the contract from the same machine:
+  `python -m simulators.hmi_preflight --host localhost` (PC #1, from `.venv`) or, on PC #3 (no pip, the tool ships in the plant image):
+  `docker run --rm --pull never $PLANT_IMAGE python -m simulators.hmi_preflight --host 10.10.0.10`.
+  It resolves every checklist row by browse path, checks data type and write access, writes the setpoint back and confirms an out-of-range write is answered with `BadOutOfRange`, watches the heartbeat move inside the 3 s comms window, and (with `--exercise-fault`) calls both methods. **PASS here + a binding failure in Optix = fix the Optix project, not the PLC.**
 - Keep the endpoint in **one** place (the OPC UA client object) so switching local ↔ workshop is a single edit. Never hard-code the IP inside screens or scripts.
 
 ## 3. Tag and method binding checklist
