@@ -152,7 +152,11 @@ function Get-CitadelRules {
                 @{ DisplayName = 'Citadel L3 - Allow SSH 22 from Enterprise IT jump-host (deploy)'
                    Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '22'; RemoteAddress = $ItOtIP },
                 @{ DisplayName = 'Citadel L3 - Allow ping from OT subnet'
-                   Direction = 'Inbound'; Action = 'Allow'; Protocol = 'ICMPv4'; IcmpType = '8'; RemoteAddress = $OtSubnet }
+                   Direction = 'Inbound'; Action = 'Allow'; Protocol = 'ICMPv4'; IcmpType = '8'; RemoteAddress = $OtSubnet },
+                # US-402: the operator console can write the setpoint and trigger faults, and has no login.
+                # It is for PC #3's own display only; Block beats Docker Desktop's broad Allow on published ports.
+                @{ DisplayName = 'Citadel L2 - BLOCK operator HMI 8080 from the network (local display only)'
+                   Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '8080'; RemoteAddress = $OtSubnet }
             )
         }
         'EnterpriseIT' {

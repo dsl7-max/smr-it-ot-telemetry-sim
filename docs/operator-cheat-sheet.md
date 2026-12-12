@@ -1,7 +1,8 @@
 # Operator Cheat Sheet (PC #1 local lab)
 
 Everyday commands for running the full Citadel chain on PC #1:
-plant → ot-gateway → Mosquitto → it-ingestion → TimescaleDB → Grafana.
+plant → ot-gateway → Mosquitto → it-ingestion → TimescaleDB → Grafana,
+plus the operator HMI (plant ↔ control-hmi over OPC UA).
 Run them from the repo root in PowerShell.
 
 ## One-time setup
@@ -20,7 +21,7 @@ Copy-Item deploy\.env.example deploy\.env   # gitignored; then edit it:
 docker compose --env-file deploy\.env -f deploy\docker-compose.plant.yml up -d
 docker compose --env-file deploy\.env -f deploy\docker-compose.control-room.yml up -d
 docker compose --env-file deploy\.env -f deploy\docker-compose.enterprise-it.yml up -d
-docker ps --format "table {{.Names}}\t{{.Status}}"   # all six should say (healthy)
+docker ps --format "table {{.Names}}\t{{.Status}}"   # all seven should say (healthy)
 ```
 
 Add `--build` after `up -d` after changing code, so the images are rebuilt.
@@ -36,6 +37,18 @@ docker compose --env-file deploy\.env -f deploy\docker-compose.enterprise-it.yml
 ```
 
 Start enterprise-it first if you don't want the worker to catch up on queued scans (it will anyway, nothing is lost).
+
+## Operator HMI (PC #3 console)
+
+Open **http://localhost:8080** to see the live gauges, both shielding layers and the controls:
+the power setpoint (APPLY), **TRIGGER VAULT FAULT** (asks you to confirm) and **CLEAR FAULT**. The controls act on the PLC directly over OPC UA.
+On the workshop PC #3, use the same URL (or `http://10.10.0.20:8080` on that PC). Other PCs cannot reach it.
+
+```powershell
+docker compose --env-file deploy\.env -f deploy\docker-compose.control-room.yml up -d --build control-hmi  # rebuild just the HMI
+docker logs cr-control-hmi --tail 20                                       # operator actions are logged here
+$env:PYTHONPATH='control-room\hmi'; $env:PLANT_HOST='localhost'; .venv\Scripts\python.exe -m citadel_hmi  # from source (stop cr-control-hmi first)
+```
 
 ## Dashboard
 

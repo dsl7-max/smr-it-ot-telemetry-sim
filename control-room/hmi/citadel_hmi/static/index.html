@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Citadel Control Room - Operator HMI</title>
+  <link rel="stylesheet" href="/hmi.css">
+  <script src="/hmi.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>CITADEL CONTROL ROOM</h1>
+        <p class="sub">Operator HMI · Purdue L2 · PC #3 citadel-hmi</p>
+      </div>
+    </div>
+    <div class="link-status">
+      <span class="lamp" id="comms-lamp" aria-hidden="true"></span>
+      <div>
+        <div class="kv"><span>PLC LINK</span><strong id="comms-text">CONNECTING</strong></div>
+        <div class="kv small"><span>OPC UA</span><code id="endpoint">-</code></div>
+      </div>
+      <div class="hb">
+        <div class="kv"><span>HEARTBEAT</span><strong id="heartbeat" class="mono">-</strong></div>
+        <div class="kv small"><span>AGE</span><span id="hb-age" class="mono">-</span></div>
+      </div>
+    </div>
+    <div class="clock">
+      <strong id="clock" class="mono">--:--:--</strong>
+      <span id="date" class="sub">-</span>
+    </div>
+  </header>
+
+  <section id="banner" class="banner banner-ok" role="status" aria-live="assertive">
+    <span class="banner-icon" aria-hidden="true"></span>
+    <span id="banner-text">NO ACTIVE ALARMS</span>
+  </section>
+
+  <main class="console">
+    <section class="panel reactor">
+      <h2>Reactor &amp; Helium Loop <span class="tag">Citadel/Reactor</span></h2>
+      <div class="gauges" id="gauges"></div>
+    </section>
+
+    <section class="panel shielding">
+      <h2>Two-Layer Radiation Shielding <span class="tag">Citadel/Radiation</span></h2>
+      <div class="layers">
+        <article class="layer" id="layer-vault">
+          <header>
+            <span class="layer-no">LAYER 1</span>
+            <h3>Reactor Vault</h3>
+            <span class="lamp lamp-sm" id="vault-lamp" aria-hidden="true"></span>
+          </header>
+          <div class="dose"><span class="mono" id="vault-value">-</span><span class="unit">µSv/h</span></div>
+          <div class="logbar"><div class="logbar-fill" id="vault-bar"></div></div>
+          <div class="logscale mono"><span>0.1</span><span>1</span><span>10</span><span>100</span></div>
+          <canvas class="spark" id="vault-spark" width="600" height="110"></canvas>
+          <p class="note">VAULT_RAD_USVH · normal ≈ 1.5 · fault 25-80</p>
+        </article>
+        <div class="factor">
+          <span class="sub">SHIELDING FACTOR</span>
+          <strong class="mono" id="factor">-</strong>
+          <span class="sub">vault ÷ control room</span>
+        </div>
+        <article class="layer" id="layer-room">
+          <header>
+            <span class="layer-no">LAYER 2</span>
+            <h3>Control Room</h3>
+            <span class="lamp lamp-sm lamp-ok" id="room-lamp" aria-hidden="true"></span>
+          </header>
+          <div class="dose"><span class="mono" id="room-value">-</span><span class="unit">µSv/h</span></div>
+          <div class="logbar"><div class="logbar-fill" id="room-bar"></div></div>
+          <div class="logscale mono"><span>0.1</span><span>1</span><span>10</span><span>100</span></div>
+          <canvas class="spark" id="room-spark" width="600" height="110"></canvas>
+          <p class="note">CONTROL_ROOM_RAD_USVH · normal ≈ 0.20</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel controls">
+      <h2>Operator Controls <span class="tag">OPC UA write / call</span></h2>
+      <div class="control-block">
+        <div class="kv big"><span>POWER SETPOINT (PLC)</span><strong class="mono" id="sp-actual">-</strong></div>
+        <label for="sp-slider" class="sub">New setpoint, %</label>
+        <div class="sp-row">
+          <input type="range" id="sp-slider" min="0" max="100" step="0.5" value="100">
+          <input type="number" id="sp-input" step="0.5" value="100" aria-label="Power setpoint percent">
+          <button type="button" id="sp-apply" class="btn btn-primary">APPLY</button>
+        </div>
+        <p class="sub">POWER_SETPOINT_PCT · 0-100 %, enforced by the PLC (out of range → BadOutOfRange)</p>
+      </div>
+      <div class="control-block faults">
+        <button type="button" id="btn-trigger" class="btn btn-danger">TRIGGER VAULT FAULT</button>
+        <button type="button" id="btn-clear" class="btn btn-secondary">CLEAR FAULT</button>
+        <p class="sub">Methods TriggerFault / ClearFault on Citadel/Radiation/Vault</p>
+      </div>
+      <div id="result" class="result" role="status" aria-live="polite">Ready.</div>
+      <h3 class="log-title">Operator action log</h3>
+      <ol id="log" class="log mono"></ol>
+    </section>
+  </main>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <h3>Trigger vault radiation fault?</h3>
+      <p>This calls <code>TriggerFault</code> on the Virtual PLC. Vault dose rate rises to 25-80 µSv/h
+        and the fault alarm is raised on this HMI and in Grafana.</p>
+      <div class="dialog-buttons">
+        <button value="cancel" class="btn btn-secondary">CANCEL</button>
+        <button value="confirm" class="btn btn-danger" id="confirm-yes">TRIGGER FAULT</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="footer sub">
+    Citadel IT/OT simulation · L2 HMI reads/writes the L1 Virtual PLC directly over OPC UA · L4 analytics live in Grafana on PC #4
+  </footer>
+</body>
+</html>

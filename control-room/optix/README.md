@@ -2,7 +2,7 @@
 
 Widescreen operator HMI for the 34" curved display on PC #3 `citadel-hmi` (Purdue L2–3). It runs **natively on Windows** (not in a container) and talks straight to the Virtual PLC on PC #2 over OPC UA (flow F8 in [`docs/network.md`](../../docs/network.md)). The tag contract it binds to is [`docs/tag-map.md`](../../docs/tag-map.md); the binding table below is test-enforced against the code (`simulators/virtual_plc/tests/test_optix_bindings.py`).
 
-Status: **scaffold + server-side preflight** (`simulators/hmi_preflight.py`). The Optix project itself is created in FactoryTalk Optix Studio and committed into this folder.
+Status: **deferred, optional.** Rockwell's download portal has a server-side sign-in defect (support ticket open), so the operator HMI ships as the containerised console in [`control-room/hmi/`](../hmi/README.md) (US-402). Optix can be added later as a second OPC UA client: this guide, the test-enforced binding checklist and `simulators/hmi_preflight.py` are kept ready for it.
 
 ## 1. Install (next session)
 

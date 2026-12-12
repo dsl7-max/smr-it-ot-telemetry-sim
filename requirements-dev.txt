@@ -2,6 +2,7 @@
 -r requirements.txt
 -r ot-gateway/requirements.txt
 -r it-ingestion/requirements.txt
+-r control-room/hmi/requirements.txt
 pytest==9.2.0
 ruff==0.17.5
 mypy==2.4.1

@@ -49,5 +49,33 @@ services:
       mosquitto:
         condition: service_healthy
 
+  # --- US-402: widescreen operator HMI (L2 <-> L1 over OPC UA, flow F8) ---
+  # Reads every plant tag, writes POWER_SETPOINT_PCT and calls TriggerFault/ClearFault on the PLC (PC #2).
+  # Open on PC #3's 34" display: http://localhost:8080 (or http://10.10.0.20:8080 on the PC itself).
+  # Not reachable from PC #4: setup-firewall.ps1 -Role ControlRoom blocks inbound 8080 from the OT subnet.
+  control-hmi:
+    build:
+      context: ..
+      dockerfile: control-room/hmi/Dockerfile
+      args:
+        IMAGE_SOURCE: ${IMAGE_SOURCE:-}
+        IMAGE_REVISION: ${IMAGE_REVISION:-}
+    # Local/dev default; deploys set HMI_IMAGE to the published digest-pinned ref (name:tag@sha256:...).
+    image: ${HMI_IMAGE:-citadel/control-hmi:dev}
+    container_name: cr-control-hmi
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # operator console (local display on PC #3)
+    environment:
+      PLANT_HOST: ${PLANT_HOST:?PLANT_HOST must be set}   # PC #2 citadel-plant (OPC UA :4840, flow F8)
+      PLC_OPCUA_PORT: "4840"
+      HMI_POLL_SECONDS: ${HMI_POLL_SECONDS:-0.5}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+
 volumes:
   mosquitto-data:

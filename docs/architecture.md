@@ -25,7 +25,7 @@ flowchart TB
     subgraph OT["Air-gapped OT LAN · 10.10.0.0/24 · Netgear R8000 · NO WAN"]
         subgraph L23["PC #3 citadel-hmi · Purdue L2–3 · 34-inch Curved HP AiO · 10.10.0.20"]
             GW["OT Gateway<br/>OPC UA subscription → MQTT"]
-            HMI["FactoryTalk Optix<br/>Widescreen Operator HMI"]
+            HMI["Citadel Operator HMI :8080<br/>widescreen console (container)<br/>FactoryTalk Optix: optional, later"]
             MQ["Mosquitto MQTT :1883"]
             GW --> MQ
         end
@@ -42,7 +42,7 @@ flowchart TB
     L23 -. "SSH ProxyJump :22" .-> L01
 
     PLC -- "Modbus TCP :502" --> GW
-    PLC -- "OPC UA :4840" --> HMI
+    PLC <-- "OPC UA :4840 · read · setpoint write · fault methods" --> HMI
     MQ -- "MQTT :1883 (PC #4 subscribes)" --> FW --> ING
 ```
 
@@ -54,7 +54,8 @@ flowchart TB
 | #2 Citadel Plant | `citadel-plant` · 10.10.0.10 | L0–1 | `docker-compose.plant.yml` | PC #4 → SSH ProxyJump via PC #3 | **citadel-plant** container `plant-virtual-plc`, image `citadel/plant` (`simulators/Dockerfile`, base `python:3.12.16-slim-trixie@sha256:5e2b…`). One process: reactor model (`simulators/citadel_reactor.py`) + Virtual PLC serving Modbus TCP and OPC UA (`opc.tcp://…:4840/citadel/plant`) from one latched scan; map in [`tag-map.md`](tag-map.md). Non-root (uid 10001), read-only rootfs, all capabilities dropped, HEALTHCHECK on both ports, no volumes | 502/tcp → container 5020; 4840/tcp | Containerized (US-204); built + smoke-tested in CI, published to ghcr.io by digest (US-206) |
 | #3 Control Room | `citadel-hmi` · 10.10.0.20 | L2–3 | `docker-compose.control-room.yml` | PC #4 → SSH | mosquitto (`eclipse-mosquitto:2.0.20@sha256:2142…`) | 1883/tcp | Live (US-301) |
 | | | | | | ot-gateway (`ghcr.io/…/citadel-ot-gateway`, `GATEWAY_IMAGE` digest pin; non-root, read-only, heartbeat-file healthcheck) | — (outbound only: PC #2 :4840, local :1883) | Built + smoke-tested in CI (US-304) |
-| | | | | (manual) | FactoryTalk Optix (native Windows), project in [`control-room/optix/`](../control-room/optix/README.md); OPC UA client → PC #2 :4840 (F8) | — | Scaffolded: connection guide + test-enforced binding checklist (US-402) |
+| | | | | | **control-hmi** container `cr-control-hmi`, image `citadel/control-hmi` → `ghcr.io/…/citadel-control-hmi` (`control-room/hmi/Dockerfile`, `HMI_IMAGE` digest pin). Widescreen operator console for the 34-inch display: OPC UA client → PC #2 :4840 (F8) for reads, `POWER_SETPOINT_PCT` writes and `TriggerFault`/`ClearFault` calls; stdlib web server, no login, so local display only (inbound 8080 blocked from the network by `setup-firewall.ps1`). Non-root (uid 10001), read-only rootfs, all capabilities dropped, HEALTHCHECK on `/healthz` | 8080/tcp (local display) | Built + smoke-tested in CI (US-402) |
+| | | | | (manual, optional) | FactoryTalk Optix (native Windows), project in [`control-room/optix/`](../control-room/optix/README.md); OPC UA client → PC #2 :4840 (F8) | — | Deferred: Rockwell download portal defect (support ticket open); binding checklist + `hmi_preflight` kept ready as an optional drop-in client |
 | #4 Enterprise IT | `citadel-it` · 192.168.1.244 (NIC 1) / 10.10.0.30 (NIC 2) | L4 | `docker-compose.enterprise-it.yml` | PC #4 runner (local) | timescaledb (`2.17.2-pg16@sha256:4e45…`); schema `001_schema.sql` + views `002_views.sql` applied by it-ingestion at startup | 5432/tcp | Live (US-302/303/401) |
 | | | | | | grafana (`grafana-oss:11.3.0@sha256:a0f8…`), provisioned from `deploy/grafana/` (TimescaleDB datasource + *Citadel Plant Overview* home dashboard on views `v_readings_wide`, `v_latest_scan`, `v_active_alarms`; telemetry/update checks off) | 3000/tcp | Live with dashboards (US-401) |
 | | | | | | it-ingestion (`ghcr.io/…/citadel-it-ingestion`, `INGESTION_IMAGE` digest pin; non-root, read-only, heartbeat-file healthcheck) | — (outbound only: PC #3 :1883, local :5432) | Built + smoke-tested in CI (US-304) |
@@ -63,7 +64,7 @@ flowchart TB
 ## Data Flow
 
 1. **L0–1 (PC #2):** Reactor simulator generates telemetry; Virtual PLC exposes it as Modbus registers and OPC UA nodes.
-2. **L2–3 (PC #3):** OT Gateway subscribes to PC #2 over OPC UA and publishes one JSON message per PLC scan to the local Mosquitto broker (`citadel/plant/telemetry`, `citadel/plant/alarms`, retained `citadel/gateway/status`); FactoryTalk Optix HMI also reads PC #2 over OPC UA. Modbus TCP :502 stays for `plant_probe` and legacy polling.
+2. **L2–3 (PC #3):** OT Gateway subscribes to PC #2 over OPC UA and publishes one JSON message per PLC scan to the local Mosquitto broker (`citadel/plant/telemetry`, `citadel/plant/alarms`, retained `citadel/gateway/status`); the containerised operator HMI (`control-hmi`, :8080) is a second, independent OPC UA client of PC #2: it reads every tag, writes the power setpoint and calls the fault methods (L2 ↔ L1 control, separate from the L4 Grafana analytics path). FactoryTalk Optix can be added later as another OPC UA client. Modbus TCP :502 stays for `plant_probe` and legacy polling.
 3. **L3.5 (PC #4 NIC 2):** PC #4 initiates the only data connection into OT — an MQTT subscription to `10.10.0.20:1883`. IP forwarding is disabled, so PC #4 never routes between networks; PC #4 ↔ PC #2 is blocked at both ends.
 4. **L4 (PC #4):** Ingestion worker writes to TimescaleDB hypertables; Grafana serves dashboards to the corporate LAN on :3000.
 
@@ -89,6 +90,7 @@ Steady-state telemetry over 1,183 GOOD rows (about 3 minutes): PLC scan → DB c
 - **Enterprise IT:** local `docker compose up -d --build`.
 - **Plant image:** built from the compose file, smoke-tested (both protocols, non-root, read-only) and, on `main`, pushed as-is to private `ghcr.io/<owner>/citadel-plant:sha-<commit>` with the `GITHUB_TOKEN`; the job summary prints the digest-pinned `PLANT_IMAGE` ref.
 - **Gateway + ingestion images (US-304):** built in the same job, run as containers in a full pipeline smoke test (plant container → gateway → Mosquitto → worker → TimescaleDB: healthy, uid 10001, ≥ 5 scans of exactly 7 rows, clean-stop flush), then pushed as-is to `ghcr.io/<owner>/citadel-ot-gateway` and `…/citadel-it-ingestion`; the job summary prints `GATEWAY_IMAGE` and `INGESTION_IMAGE` digest refs next to `PLANT_IMAGE`.
+- **Operator HMI image (US-402):** built in the same job, run hardened (`--read-only`, `--cap-drop ALL`) against the plant container, smoke-tested over HTTP (healthy, uid 10001, live OPC UA link, setpoint write + `BadOutOfRange`, fault trigger/clear), then pushed to `ghcr.io/<owner>/citadel-control-hmi`; the job summary prints the `HMI_IMAGE` digest ref.
 - **Control Room / Plant:** images pulled by digest on PC #4 (plant from ghcr.io), streamed via `docker save | ssh … docker load`, then `docker compose up --pull never` against a remote `DOCKER_HOST=ssh://…` (Plant reached via ProxyJump through PC #3).
 
 Deploy jobs are gated by repo variable `RUNNERS_READY` until US-406. Details: [`network.md` §6](network.md#6-deployment-path--pc-4-as-jump-host--runner).

@@ -25,13 +25,20 @@
 - [x] Pull all three `@sha256:` refs from `deploy/.env.example` straight from ghcr.io (anonymous once the packages are public) and run the chain from them with `--pull never`. Anonymous pulls verified (after `docker logout`, digest matched, uid 10001). Pins moved from `sha-4c6f2c9` to `sha-3ef0918`, because the older ingestion image predates `002_views.sql`; the whole chain ran healthy from the new pins
 - [x] Measure and document end-to-end latency: PLC fault trigger → `alarm_events` row → Grafana panel update (budget: PLC scan + batch window + dashboard refresh). 10 cycles: trigger → DB and → Grafana query 1.96 s median / 2.38 s max; on screen ≤ 3.4 s; steady state p95 1.54 s (`architecture.md`, README)
 
-## US-402: FactoryTalk Optix Operator HMI on PC #3 · *6 h*
+## US-402: Widescreen Operator HMI on PC #3 · *6 h*
 *As a reactor operator, I want a widescreen HMI on the control-room PC so that I can watch and drive the plant over OPC UA.*
 
+> **PM pivot (2026-12-12):** Rockwell's download portal has a server-side Auth0 `post_logout_redirect_uri` defect (support ticket open), so US-402 ships as a version-controlled, containerised operator HMI in `control-room/hmi/`. FactoryTalk Optix stays an **optional future OPC UA client**; the Optix rows below are deferred until Rockwell resolves the ticket (the binding checklist and `hmi_preflight` stay ready for it).
+
+- [x] `control-room/hmi/` (`citadel_hmi`): OPC UA client to the Virtual PLC (nodes resolved by browse path from the tag map, 0.5 s polls, reconnect with backoff, comms lost when the heartbeat stalls 3 s) and a stdlib asyncio web server (no new dependencies, only the already-locked `asyncua`)
+- [x] Dark-mode console for the 34-inch 3440 × 1440 display: power, core temp, He pressure and He flow gauges; two-layer shielding panels (`VAULT_RAD_USVH` vs `CONTROL_ROOM_RAD_USVH`, log bars, 60 s trends, shielding factor); a flashing alarm banner for the vault fault and for lost comms
+- [x] Operator controls: `POWER_SETPOINT_PCT` slider, number field and APPLY (OPC UA write; the PLC's `BadOutOfRange` is shown), **TRIGGER VAULT FAULT** (with a confirm dialog) and **CLEAR FAULT** (OPC UA method calls), plus an action log. POSTs need JSON from the same origin (a CSRF guard), and the page runs under a strict `'self'` CSP with nothing loaded from outside
+- [x] Image `citadel-control-hmi`: non-root uid 10001, read-only rootfs, all capabilities dropped, `/healthz` HEALTHCHECK; service `control-hmi` on :8080 in `docker-compose.control-room.yml` (`HMI_IMAGE` digest pin); built, smoke-tested against the plant container and published by CI
+- [x] PC #3 firewall: inbound 8080 blocked from the OT subnet (local display only, X6); `architecture.md`, `network.md` and the operator cheat sheet updated
+- [x] Tests: 85 new (ruff, `mypy --strict` clean): pure state/alarms/parsing, HTTP limits and CSRF guard, loopback against an in-process PLC (reads, write + `BadOutOfRange`, both methods, PLC loss → comms lost + 503, reconnect), plus a container smoke test. Local smoke on PC #1: `http://localhost:8080` live, uid 10001, read-only, all actions round-trip
 - [x] Server-side preflight `simulators/hmi_preflight.py` (+15 tests): the binding checklist checked from the client side (browse paths, data types, access, setpoint write/`BadOutOfRange`, heartbeat window, fault methods); binding-checklist test now survives ticked `[x]` rows
-- [ ] Optix project for the 34" curved display, versioned in `/control-room/optix/` with export/import notes
-- [ ] Bound to the Virtual PLC over OPC UA (`opc.tcp://${PLANT_HOST}:4840/citadel/plant`): live gauges for all plant tags and the heartbeat
-- [ ] Setpoint control (power setpoint) and `TriggerFault` / `ClearFault` buttons calling the PLC methods
+- [ ] *(Deferred, optional)* Optix project for the 34" curved display, versioned in `/control-room/optix/` with export/import notes
+- [ ] *(Deferred, optional)* Optix bound to the Virtual PLC over OPC UA, with setpoint and fault buttons (the containerised HMI covers both today)
 
 ## US-406: Workshop Hardware Provisioning & Jump-Host CD · *5 h*
 *As the platform owner, I want the four workshop PCs wired and deployed from one `git push`.*

@@ -7,6 +7,8 @@
 !ot-gateway/ot_gateway/
 !it-ingestion/requirements.txt
 !it-ingestion/it_ingestion/
+!control-room/hmi/requirements.txt
+!control-room/hmi/citadel_hmi/
 **/tests/
 **/__pycache__/
 **/*.pyc

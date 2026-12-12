@@ -52,7 +52,7 @@ flowchart LR
 | #1 | `citadel-dev` | — (Dev & CI) | Ethernet/Wi-Fi | `192.168.1.177/24` (DHCP) | `192.168.1.1` | Yes | **Create a DHCP reservation** — firewall rule on PC #4 trusts this IP for Postgres. |
 | #4 | `citadel-it` | L4 | NIC 1 — Corporate IT | `192.168.1.244/24` static | `192.168.1.1` | Yes | GitHub runner, jump-host, Grafana for viewers. |
 | #4 | `citadel-it` | L3.5 boundary | NIC 2 — OT Ingestion | `10.10.0.30/24` static | **none (leave blank)** | No | A gateway here would create a second default route. |
-| #3 | `citadel-hmi` | L2–3 | Ethernet | `10.10.0.20/24` static | `10.10.0.1` (optional) | No | FactoryTalk Optix, Mosquitto, OT gateway. |
+| #3 | `citadel-hmi` | L2–3 | Ethernet | `10.10.0.20/24` static | `10.10.0.1` (optional) | No | Operator HMI console (:8080, local display), Mosquitto, OT gateway; FactoryTalk Optix optional later. |
 | #2 | `citadel-plant` | L0–1 | Ethernet | `10.10.0.10/24` static | `10.10.0.1` (optional) | No | Reactor simulator + Virtual PLC. |
 | — | Netgear R8000 | — | LAN | `10.10.0.1/24` | — | **No WAN** | Acts as an OT switch. |
 
@@ -72,13 +72,14 @@ flowchart LR
 | F5 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 1883/TCP | MQTT subscribe (L3.5 data conduit) | Allow | PC #3 inbound rule |
 | F6 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 22/TCP | Deploy via SSH (Docker remote) | Allow | PC #3 inbound rule |
 | F7 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 502/TCP | Modbus TCP (`plant_probe`, legacy polling) | Allow | PC #2 inbound rule |
-| F8 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 4840/TCP | OPC UA (FactoryTalk Optix + OT gateway subscription) | Allow | PC #2 inbound rule |
+| F8 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 4840/TCP | OPC UA: OT gateway subscription + operator HMI (`control-hmi`: reads, setpoint write, fault method calls); FactoryTalk Optix later | Allow | PC #2 inbound rule |
 | F9 | PC #3 `10.10.0.20` | PC #2 `10.10.0.10` | 22/TCP | Deploy hop (SSH ProxyJump from PC #4) | Allow | PC #2 inbound rule |
 | X1 | PC #4 `10.10.0.30` | PC #2 `10.10.0.10` | **any** | L4 must never reach L0–1 | **Block** | PC #4 outbound + PC #2 inbound |
 | X2 | PC #2 `10.10.0.10` | PC #4 `10.10.0.30` | **any** | L0–1 must never reach L4 | **Block** | PC #2 outbound + PC #4 inbound |
 | X3 | `10.10.0.0/24` | PC #4 (any IP) | **any** | OT never initiates into IT | **Block** | PC #4 inbound |
 | X4 | PC #4 `10.10.0.30` | `10.10.0.0/24` except `.20` | **any** | PC #4 talks only to PC #3 on OT side | **Block** | PC #4 outbound |
 | X5 | `192.168.1.0/24` ↔ `10.10.0.0/24` | — | **routed** | No transit through PC #4 | **Impossible** | forwarding off, no OT gateway |
+| X6 | `10.10.0.0/24` (incl. PC #4 `10.10.0.30`) | PC #3 `10.10.0.20` | 8080/TCP | Operator HMI has no login and can write the setpoint and trigger faults: local display on PC #3 only | **Block** | PC #3 inbound rule |
 
 ## 5. Host Firewall Rules (Windows Defender, group `Citadel`)
 
@@ -91,6 +92,7 @@ Applied by `deploy/setup-firewall.ps1 -Role <Role>`. Block rules take precedence
 | #2 | Out | **Block** | any | `10.10.0.30` |
 | #3 (`ControlRoom`) | In | Allow | TCP 1883, 22 | `10.10.0.30` |
 | #3 | In | Allow | ICMP echo | `10.10.0.0/24` |
+| #3 | In | **Block** | TCP 8080 (operator HMI) | `10.10.0.0/24` |
 | #4 (`EnterpriseIT`) | Out | **Block** | any | `10.10.0.10` |
 | #4 | Out | **Block** | any | `10.10.0.1–.19`, `.21–.29`, `.31–.254` |
 | #4 | In | **Block** | any | `10.10.0.0/24` |
@@ -157,6 +159,8 @@ Run `setup-firewall.ps1 -VerifyOnly` on each PC (all PASS), then record results 
 | PC #4 | `ping 10.10.0.10` | **Fails** | |
 | PC #4 (in a container) | `docker run --rm busybox nc -zv -w 3 10.10.0.10 502` | **Fails** | |
 | PC #3 | `Test-NetConnection 10.10.0.10 -Port 502` / `4840` | True (once PLC runs) | |
+| PC #3 | open `http://localhost:8080` (and `http://10.10.0.20:8080`) | console shows COMMS OK | |
+| PC #4 | `Test-NetConnection 10.10.0.20 -Port 8080` | **False** | |
 | PC #2 | `Test-NetConnection 10.10.0.30 -Port 3000` | **False** | |
 | PC #2 / #3 | `Test-NetConnection github.com -Port 443` | **False** (air gap) | |
 | PC #4 | `Get-NetIPInterface -AddressFamily IPv4 \| ft InterfaceAlias,Forwarding` | physical NICs Disabled | |
@@ -164,6 +168,7 @@ Run `setup-firewall.ps1 -VerifyOnly` on each PC (all PASS), then record results 
 ## 8. Known Risks & Caveats
 
 - **Container egress on PC #4:** Docker Desktop (WSL2 NAT) traffic may not traverse PC #4's outbound Windows Firewall rules the same way host traffic does. **PC #2's inbound Block on `10.10.0.30` is the authoritative control** — hence the in-container negative test above.
+- **Operator HMI :8080 on PC #3 (X6):** the Block relies on Windows Firewall filtering traffic to Docker Desktop's published port; the PC #4 negative test in §7 is the proof. If it ever fails, publish the port as `127.0.0.1:8080:8080` in the compose file (the console is then `http://localhost:8080` only).
 - **Docker Desktop on PC #2/#3 needs an interactive login** for its engine to run; enable auto-login or move to Docker Engine in WSL for headless deploys (decide in US-406).
 - **PC #1 uses DHCP:** if its lease changes, F4 (Postgres) silently stops working — create a DHCP reservation for `192.168.1.177`.
 - **Flat OT /24:** L1 and L3 share one broadcast domain; a VLAN-capable switch would be the next hardening step (Icebox).

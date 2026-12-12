@@ -9,7 +9,7 @@ Role: Tactical Scrum Master & Lead Builder. Strategy and OT tutoring live with t
 |----|---------------|--------|--------------|------|
 | #1 Dev & CI Workstation (this box) | `citadel-dev` · 192.168.1.177 (DHCP, corp LAN) | — | — | VS Code, Claude Code, pytest, Git; live CI/CD kickoff screen in demo |
 | #2 Citadel Plant Floor (Flat HP AiO) | `citadel-plant` · 10.10.0.10 (air-gapped OT) | L0–1 | `deploy/docker-compose.plant.yml` | Reactor simulator, Virtual PLC — Modbus TCP :502, OPC UA :4840 |
-| #3 Citadel Control Room (34" Curved HP AiO) | `citadel-hmi` · 10.10.0.20 (air-gapped OT) | L2–3 | `deploy/docker-compose.control-room.yml` | FactoryTalk Optix HMI (native), OT gateway, Mosquitto :1883 |
+| #3 Citadel Control Room (34" Curved HP AiO) | `citadel-hmi` · 10.10.0.20 (air-gapped OT) | L2–3 | `deploy/docker-compose.control-room.yml` | Operator HMI container :8080 (local display), OT gateway, Mosquitto :1883; FactoryTalk Optix optional later |
 | #4 Enterprise IT & Analytics (Flat HP AiO, dual-NIC) | `citadel-it` · 192.168.1.244 (corp) + 10.10.0.30 (OT) | L4 / L3.5 boundary | `deploy/docker-compose.enterprise-it.yml` | Ingestion worker, TimescaleDB :5432, Grafana :3000, **the only** Actions runner + deploy jump-host |
 
 - PC #1 never hosts long-lived plant/IT services. Deployment happens **only** via `git push` → the single self-hosted runner on PC #4, which deploys to PC #3 over SSH and to PC #2 via SSH ProxyJump through PC #3. No manual copying of code.
@@ -41,7 +41,8 @@ At the end of every coding session:
 /simulators         PC #2 L0–1: Citadel reactor simulator, Virtual PLC (Python)
 /ot-gateway         PC #3 L2–3: Modbus/OPC UA → MQTT bridge
 /it-ingestion       PC #4 L4:   MQTT → TimescaleDB worker
-/control-room/optix PC #3 L2–3: FactoryTalk Optix HMI project (native Windows), OPC UA binding checklist
+/control-room/hmi   PC #3 L2:   containerised operator HMI (OPC UA client + web console :8080)
+/control-room/optix PC #3 L2–3: optional FactoryTalk Optix client (deferred), OPC UA binding checklist
 /deploy             docker-compose.{plant,control-room,enterprise-it}.yml, setup-firewall.ps1, mosquitto config, .env.example
 /.github/workflows  deploy.yml — pytest → deploy (gated by RUNNERS_READY; PC #4 jump-host rework in US-406)
 /docs               architecture.md, network.md, tag-map.md (Modbus/OPC UA register map; test-enforced)

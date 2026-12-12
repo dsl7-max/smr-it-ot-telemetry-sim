@@ -1,0 +1,4 @@
+# Control-room operator HMI runtime (PC #3). Exact pins; full transitive lock in ../../constraints.txt.
+# The web server is stdlib asyncio: the only third-party dependency is the OPC UA client.
+-c ../../constraints.txt
+asyncua==2.1.0
