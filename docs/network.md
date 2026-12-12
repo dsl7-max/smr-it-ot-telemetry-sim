@@ -50,7 +50,7 @@ flowchart LR
 | PC | Hostname | Purdue | NIC | IP / Mask | Gateway | Internet | Notes |
 |----|----------|--------|-----|-----------|---------|----------|-------|
 | #1 | `citadel-dev` | — (Dev & CI) | Ethernet/Wi-Fi | `192.168.1.177/24` (DHCP) | `192.168.1.1` | Yes | **Create a DHCP reservation** — firewall rule on PC #4 trusts this IP for Postgres. |
-| #4 | `citadel-it` | L4 | NIC 1 — Corporate IT | `192.168.1.244/24` static | `192.168.1.1` | Yes | GitHub runner, jump-host, Grafana for viewers. |
+| #4 | `citadel-it` | L4 | NIC 1 — Corporate IT (Wi-Fi) | `192.168.1.244/24` (reservation on the home router) | `192.168.1.1` | Yes | GitHub runner, jump-host, Grafana for viewers. |
 | #4 | `citadel-it` | L3.5 boundary | NIC 2 — OT Ingestion | `10.10.0.30/24` static | **none (leave blank)** | No | A gateway here would create a second default route. |
 | #3 | `citadel-hmi` | L2–3 | Ethernet | `10.10.0.20/24` static | `10.10.0.1` (optional) | No | Operator HMI console (:8080, local display), Mosquitto, OT gateway; FactoryTalk Optix optional later. |
 | #2 | `citadel-plant` | L0–1 | Ethernet | `10.10.0.10/24` static | `10.10.0.1` (optional) | No | Reactor simulator + Virtual PLC. |
@@ -132,10 +132,12 @@ PC #1 ──git push──► github.com ◄──443 long-poll── PC #4 runn
 ```
 Host citadel-hmi
     HostName 10.10.0.20
+    HostKeyAlias citadel-hmi
     User citadel
     IdentityFile ~/.ssh/citadel_deploy_ed25519
 Host citadel-plant
     HostName 10.10.0.10
+    HostKeyAlias citadel-plant
     User citadel
     IdentityFile ~/.ssh/citadel_deploy_ed25519
     ProxyJump citadel-hmi
@@ -173,6 +175,7 @@ Run `setup-firewall.ps1 -VerifyOnly` on each PC (all PASS), then record results 
 
 - **Container egress on PC #4:** Docker Desktop (WSL2 NAT) traffic may not traverse PC #4's outbound Windows Firewall rules the same way host traffic does. **PC #2's inbound Block on `10.10.0.30` is the authoritative control** — hence the in-container negative test above.
 - **Operator HMI :8080 on PC #3 (X6):** the Block relies on Windows Firewall filtering traffic to Docker Desktop's published port; the PC #4 negative test in §7 is the proof. If it ever fails, publish the port as `127.0.0.1:8080:8080` in the compose file (the console is then `http://localhost:8080` only).
-- **Docker Desktop on PC #2/#3 needs an interactive login** for its engine to run; enable auto-login or move to Docker Engine in WSL for headless deploys (decide in US-406).
+- **Docker Desktop on PC #2/#3 needs an interactive login** for its engine to run; the `citadel` user signs in automatically (decided 2026-12-12; setup in [`workshop-provisioning-runbook.md`](workshop-provisioning-runbook.md)).
+- **No time sync in the air gap:** PCs #2/#3 have no NTP source, and telemetry is stamped by PC #2's clock, so drift skews data freshness and latency. Check the clocks before demos; a permanent fix needs a PM decision.
 - **PC #1 uses DHCP:** if its lease changes, F4 (Postgres) silently stops working — create a DHCP reservation for `192.168.1.177`.
 - **Flat OT /24:** L1 and L3 share one broadcast domain; a VLAN-capable switch would be the next hardening step (Icebox).

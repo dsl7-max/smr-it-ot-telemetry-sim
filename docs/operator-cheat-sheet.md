@@ -5,6 +5,8 @@ plant → ot-gateway → Mosquitto → it-ingestion → TimescaleDB → Grafana,
 plus the operator HMI (plant ↔ control-hmi over OPC UA).
 Run them from the repo root in PowerShell.
 
+Setting up the workshop PCs (#2, #3, #4)? Follow the [workshop provisioning runbook](workshop-provisioning-runbook.md).
+
 ## One-time setup
 
 ```powershell

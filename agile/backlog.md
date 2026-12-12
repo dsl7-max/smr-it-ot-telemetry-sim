@@ -42,7 +42,8 @@
   - [x] Public repo + self-hosted runner guard: **Settings → Actions → General → "Require approval for all outside collaborators"** enabled for fork PR workflows (2026-11-30); repo stays public by choice, so the `deploy` job must keep skipping `pull_request` events and running only on `main`
   - [ ] Register **one** self-hosted runner on PC #4 (`self-hosted, windows, enterprise-it`) as a Windows service with Docker access
   - [ ] OpenSSH Server on PC #2/#3 (key-only auth, `citadel` user); runner's `~/.ssh/config` with `ProxyJump citadel-hmi` for `citadel-plant`
-  - [ ] Decide Docker on PC #2/#3: Docker Desktop + auto-login vs. Docker Engine in WSL (headless)
+  - [x] Decide Docker on PC #2/#3: Docker Desktop + auto-login (PM, 2026-12-12), not Docker Engine in WSL
+  - [ ] Decide time sync for the air-gapped PCs (no NTP flow in the matrix; telemetry carries PC #2's clock)
   - [x] Bake `mosquitto.conf` into a custom image (no bind mounts for remotely deployed services): `deploy/mosquitto/Dockerfile`, `BROKER_IMAGE`
   - [x] Rework `deploy.yml` matrix: all jobs `runs-on` PC #4; digests handed over from the `test` job → `deploy/deploy-stack.ps1` (pull by digest, save/load, digest check on target, `compose up --pull never --wait`). Rehearsed on PC #1 against an isolated Docker daemon over TCP; the SSH/ProxyJump leg is still to be proven on the real PCs
   - [x] Make the new `citadel-mosquitto` ghcr.io package public after its first publish (the runner pulls without a login), then pin `BROKER_IMAGE` in `deploy/.env.example`
