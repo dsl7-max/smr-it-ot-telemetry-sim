@@ -1,5 +1,6 @@
 # Zero-touch pipeline (Citadel 4-PC topology):
-#   PC #1 git push -> pytest (GitHub-hosted) -> deploy PC #2 plant, PC #3 control room, PC #4 enterprise IT
+#   PC #1 git push -> tests + published images (GitHub-hosted) -> the PC #4 runner deploys those exact digests
+#   to PC #2 plant and PC #3 control room (over SSH) and to itself (docs/network.md section 6)
 name: citadel-test-and-deploy
 
 on:
@@ -16,6 +17,12 @@ jobs:
     permissions:
       contents: read
       packages: write   # US-206/US-304: publish the tested images to ghcr.io with GITHUB_TOKEN (no PAT, no Docker Hub)
+    outputs:   # US-406: digest-pinned refs of the images this run tested and published
+      PLANT_IMAGE: ${{ steps.publish.outputs.PLANT_IMAGE }}
+      GATEWAY_IMAGE: ${{ steps.publish.outputs.GATEWAY_IMAGE }}
+      INGESTION_IMAGE: ${{ steps.publish.outputs.INGESTION_IMAGE }}
+      HMI_IMAGE: ${{ steps.publish.outputs.HMI_IMAGE }}
+      BROKER_IMAGE: ${{ steps.publish.outputs.BROKER_IMAGE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,14 +39,15 @@ jobs:
       - name: Type check (mypy --strict)
         run: mypy
       # Sprint 3: real TimescaleDB + Mosquitto for the schema and gateway live tests.
-      # Images come from the compose files, so tests use exactly the digest-pinned versions we deploy.
+      # TimescaleDB comes from the compose file; the broker is the image we ship, with its baked-in config (US-406).
       - name: Start test services (TimescaleDB, Mosquitto)
         run: |
           set -eu
           tsdb="$(grep -o 'timescale/timescaledb:[^ ]*' deploy/docker-compose.enterprise-it.yml)"
-          mqtt="$(grep -o 'eclipse-mosquitto:[^ ]*' deploy/docker-compose.control-room.yml)"
+          docker build -t citadel/mosquitto:dev \
+            --build-arg IMAGE_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --build-arg IMAGE_REVISION="$GITHUB_SHA" deploy/mosquitto
           docker run -d --name test-tsdb -e POSTGRES_PASSWORD=test -p 55432:5432 "$tsdb"
-          docker run -d --name test-mqtt -p 51883:1883 "$mqtt" mosquitto -c /mosquitto-no-auth.conf
+          docker run -d --name test-mqtt -p 51883:1883 citadel/mosquitto:dev
           for i in $(seq 1 60); do docker exec test-tsdb pg_isready -U postgres -h 127.0.0.1 && break; sleep 2; done
           docker exec test-tsdb pg_isready -U postgres -h 127.0.0.1
       - name: Run pytest
@@ -119,7 +127,8 @@ jobs:
       # US-206/US-304: publish exactly the images that passed the smoke tests (no rebuild), then record digests.
       # PC #4 pulls them by digest and streams them into the air gap (docs/network.md section 6).
       - name: Publish images to ghcr.io
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: publish
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -131,7 +140,8 @@ jobs:
           for pair in PLANT_IMAGE:citadel/plant:citadel-plant \
                       GATEWAY_IMAGE:citadel/ot-gateway:citadel-ot-gateway \
                       INGESTION_IMAGE:citadel/it-ingestion:citadel-it-ingestion \
-                      HMI_IMAGE:citadel/control-hmi:citadel-control-hmi; do
+                      HMI_IMAGE:citadel/control-hmi:citadel-control-hmi \
+                      BROKER_IMAGE:citadel/mosquitto:citadel-mosquitto; do
             var="${pair%%:*}"; rest="${pair#*:}"; local_img="${rest%:*}:dev"; name="${rest##*:}"
             image="ghcr.io/$owner/$name"
             docker tag "$local_img" "$image:$sha_tag"
@@ -140,7 +150,7 @@ jobs:
             docker push "$image:main"
             digest="$(docker buildx imagetools inspect "$image:$sha_tag" --format '{{json .Manifest}}' | jq -r .digest)"
             case "$digest" in sha256:*) ;; *) echo "could not resolve digest for $image" >&2; exit 1 ;; esac
-            echo "$var=$image:$sha_tag@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "$var=$image:$sha_tag@$digest" | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           docker logout ghcr.io
@@ -157,53 +167,53 @@ jobs:
         if: always()
         run: docker compose -f deploy/docker-compose.plant.yml down || true
 
+  # US-406: PCs #2/#3 are air-gapped and cannot host runners, so every entry runs on the single PC #4 runner,
+  # one at a time, in data-flow order.
   deploy:
     name: Deploy ${{ matrix.name }}
     needs: test
     # Serialize deploys only; the test job must never queue behind a stuck deploy.
     concurrency:
-      group: deploy-${{ github.ref }}-${{ matrix.label }}
+      group: deploy-${{ github.ref }}-${{ matrix.target }}
       cancel-in-progress: false
-    # Gated until PC #2–#4 self-hosted runners are registered (Sprint 4).
+    # Gated until the PC #4 self-hosted runner is registered. Public repo: never run pull_request code on it.
     # Enable: Settings → Secrets and variables → Actions → Variables → RUNNERS_READY = true
     if: >-
       vars.RUNNERS_READY == 'true' &&
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main'
-    # TODO(US-406): PCs #2/#3 are air-gapped and cannot host runners. Rework so every entry runs on the
-    # PC #4 runner (enterprise-it) and targets OT nodes via DOCKER_HOST=ssh://... (docs/network.md §6).
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - name: "PC #2 Citadel Plant (L0-1)"
-            label: citadel-plant
-            compose: deploy/docker-compose.plant.yml
+            target: Plant
           - name: "PC #3 Control Room (L2-3)"
-            label: control-room
-            compose: deploy/docker-compose.control-room.yml
+            target: ControlRoom
           - name: "PC #4 Enterprise IT (L4)"
-            label: enterprise-it
-            compose: deploy/docker-compose.enterprise-it.yml
-    runs-on: [self-hosted, windows, "${{ matrix.label }}"]
+            target: EnterpriseIT
+    runs-on: [self-hosted, windows, enterprise-it]
+    timeout-minutes: 20
+    permissions:
+      contents: read
     defaults:
       run:
         shell: powershell
     env:
-      COMPOSE_FILE: ${{ matrix.compose }}
-      # Secrets/vars are harmless on nodes whose compose file doesn't reference them.
+      PLANT_IMAGE: ${{ needs.test.outputs.PLANT_IMAGE }}
+      GATEWAY_IMAGE: ${{ needs.test.outputs.GATEWAY_IMAGE }}
+      INGESTION_IMAGE: ${{ needs.test.outputs.INGESTION_IMAGE }}
+      HMI_IMAGE: ${{ needs.test.outputs.HMI_IMAGE }}
+      BROKER_IMAGE: ${{ needs.test.outputs.BROKER_IMAGE }}
+      # Secrets/vars are harmless for stacks whose compose file doesn't reference them.
       PLANT_HOST: ${{ vars.PLANT_HOST }}
       CONTROL_ROOM_HOST: ${{ vars.CONTROL_ROOM_HOST }}
       POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
       GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - name: docker compose up
-        run: |
-          $services = docker compose config --services
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not $services) { Write-Host "No services defined yet in $env:COMPOSE_FILE - skipping."; exit 0 }
-          docker compose up -d --build --remove-orphans
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Show containers
-        run: docker compose ps
+        with:
+          persist-credentials: false
+      - name: Deploy by digest
+        run: .\deploy\deploy-stack.ps1 -Target ${{ matrix.target }}

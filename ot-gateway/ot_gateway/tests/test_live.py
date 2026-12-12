@@ -2,8 +2,7 @@
 
 * PLC -> gateway (fake publisher): always runs.
 * PLC -> gateway -> Mosquitto -> subscriber: runs when MQTT_TEST_HOST is set, e.g.
-      docker run -d --rm --name citadel-test-mqtt -p 51883:1883 <eclipse-mosquitto image> \\
-          mosquitto -c /mosquitto-no-auth.conf
+      docker run -d --rm --name citadel-test-mqtt -p 51883:1883 citadel/mosquitto:dev
       MQTT_TEST_HOST=127.0.0.1 MQTT_TEST_PORT=51883 pytest ot-gateway
 """
 

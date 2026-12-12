@@ -1,5 +1,6 @@
 # PC #4 — Enterprise IT & Analytics (Purdue L4) · citadel-it · 192.168.1.244 (corp) + 10.10.0.30 (OT, L3.5 boundary)
 # Runner labels: [self-hosted, windows, enterprise-it] — the ONLY runner; also deploys PC #2/#3 (docs/network.md §6).
+# CI deploys with deploy/deploy-stack.ps1 -Target EnterpriseIT (published digests, no build).
 # Run manually: docker compose -f deploy/docker-compose.enterprise-it.yml --env-file deploy/.env up -d --build
 name: citadel-enterprise-it
 

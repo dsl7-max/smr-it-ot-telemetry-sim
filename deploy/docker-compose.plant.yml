@@ -1,7 +1,7 @@
 # PC #2 — Citadel Plant Floor (Purdue L0–1) · citadel-plant · 10.10.0.10 · AIR-GAPPED
 # Deployed remotely from the PC #4 jump-host (DOCKER_HOST=ssh://citadel-plant via ProxyJump) — see docs/network.md §6.
 # Air gap: CI builds + smoke-tests the image and publishes it to ghcr.io; PC #4 pulls it BY DIGEST,
-# moves it with `docker save | docker load`, and PC #2 starts it with `--pull never` (PLANT_IMAGE=ghcr.io/...@sha256:...).
+# moves it with docker save / docker load (deploy/deploy-stack.ps1), and PC #2 starts it with `--pull never` (PLANT_IMAGE=ghcr.io/...@sha256:...).
 # Exposes field protocols to the Control Room (PC #3, 10.10.0.20) only: Modbus TCP :502, OPC UA :4840.
 # Register / node map: docs/tag-map.md.
 name: citadel-plant

@@ -38,6 +38,15 @@ docker compose --env-file deploy\.env -f deploy\docker-compose.enterprise-it.yml
 
 Start enterprise-it first if you don't want the worker to catch up on queued scans (it will anyway, nothing is lost).
 
+## Deploy by digest (PC #4 jump-host)
+
+CI runs this on every push to `main`. By hand, it uses the `*_IMAGE` pins in `deploy\.env` (all must be set, including `BROKER_IMAGE`):
+
+```powershell
+.\deploy\deploy-stack.ps1 -Target Plant -DryRun   # show the images and the target, change nothing
+.\deploy\deploy-stack.ps1 -Target Plant           # then ControlRoom, then EnterpriseIT
+```
+
 ## Operator HMI (PC #3 console)
 
 Open **http://localhost:8080** to see the live gauges, both shielding layers and the controls:

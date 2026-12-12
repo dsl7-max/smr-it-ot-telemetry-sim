@@ -43,8 +43,10 @@
   - [ ] Register **one** self-hosted runner on PC #4 (`self-hosted, windows, enterprise-it`) as a Windows service with Docker access
   - [ ] OpenSSH Server on PC #2/#3 (key-only auth, `citadel` user); runner's `~/.ssh/config` with `ProxyJump citadel-hmi` for `citadel-plant`
   - [ ] Decide Docker on PC #2/#3: Docker Desktop + auto-login vs. Docker Engine in WSL (headless)
-  - [ ] Bake `mosquitto.conf` into a custom image (no bind mounts for remotely deployed services)
-  - [ ] Rework `deploy.yml` matrix: all jobs `runs-on` PC #4; pull the CI-published plant image by digest from ghcr.io (`docker login ghcr.io` with the job's `GITHUB_TOKEN`) → `docker save | ssh … docker load` → `DOCKER_HOST=ssh://…` `docker compose up --pull never`
+  - [x] Bake `mosquitto.conf` into a custom image (no bind mounts for remotely deployed services): `deploy/mosquitto/Dockerfile`, `BROKER_IMAGE`
+  - [x] Rework `deploy.yml` matrix: all jobs `runs-on` PC #4; digests handed over from the `test` job → `deploy/deploy-stack.ps1` (pull by digest, save/load, digest check on target, `compose up --pull never --wait`). Rehearsed on PC #1 against an isolated Docker daemon over TCP; the SSH/ProxyJump leg is still to be proven on the real PCs
+  - [ ] Make the new `citadel-mosquitto` ghcr.io package public after its first publish (the runner pulls without a login), then pin `BROKER_IMAGE` in `deploy/.env.example`
+  - [ ] Confirm the containerd image store on PCs #2/#3 (`docker info`, network.md §6)
   - [ ] Configure secrets (`POSTGRES_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`) and variables (`PLANT_HOST=10.10.0.10`, `CONTROL_ROOM_HOST=10.10.0.20`); set `RUNNERS_READY=true`
   - [ ] Verify one `git push` deploys all 3 stacks; `docker compose ps` healthy on PC #3 and PC #4
   - [ ] Evidence: run the probe from PC #3 (PASS, same scan) and record the table here. PC #3 has no pip, but the probe ships in the plant image: load `$PLANT_IMAGE` on PC #3 too, then `docker run --rm --pull never $PLANT_IMAGE python -m simulators.plant_probe --host 10.10.0.10` (uses flows F7/F8)

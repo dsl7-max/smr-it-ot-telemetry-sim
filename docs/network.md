@@ -66,7 +66,7 @@ flowchart LR
 |---|--------|-------------|------------|---------|---------|-------------|
 | F1 | PC #1 `192.168.1.177` | github.com | 443/TCP | `git push` | Allow | default outbound |
 | F2 | PC #4 `192.168.1.244` | github.com | 443/TCP | Actions runner long-poll (outbound only) | Allow | default outbound |
-| F2b | PC #4 `192.168.1.244` | ghcr.io (+ `pkg-containers.githubusercontent.com`) | 443/TCP | Pull the CI-built plant image **by digest** (runner `GITHUB_TOKEN`, outbound only) | Allow | default outbound |
+| F2b | PC #4 `192.168.1.244` | ghcr.io (+ `pkg-containers.githubusercontent.com`) | 443/TCP | Pull the CI-built images **by digest** (public packages, no login, outbound only) | Allow | default outbound |
 | F3 | `192.168.1.0/24` | PC #4 `192.168.1.244` | 3000/TCP | Grafana dashboards | Allow | PC #4 inbound rule |
 | F4 | PC #1 `192.168.1.177` | PC #4 `192.168.1.244` | 5432/TCP | SQL from dev box | Allow | PC #4 inbound rule |
 | F5 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 1883/TCP | MQTT subscribe (L3.5 data conduit) | Allow | PC #3 inbound rule |
@@ -115,14 +115,17 @@ PCs #2 and #3 cannot reach GitHub, so they **cannot host Actions runners**. PC #
 ```
 PC #1 ──git push──► github.com ◄──443 long-poll── PC #4 runner (NIC 1)
                                                      │
-        pull CI-built images BY DIGEST (ghcr.io citadel-plant, Docker Hub bases) on PC #4 (has Internet)
+        deploy/deploy-stack.ps1 -Target Plant | ControlRoom | EnterpriseIT   (one job each, in that order)
                                                      │
-            docker save | ssh citadel-hmi docker load        (NIC 2 → 10.10.0.20:22)
-            docker save | ssh citadel-plant docker load      (ProxyJump via 10.10.0.20 → 10.10.0.10:22)
+        pull the images this CI run published, BY DIGEST (ghcr.io citadel-*), on PC #4 (has Internet)
                                                      │
-            DOCKER_HOST=ssh://citadel-hmi   docker compose -f docker-compose.control-room.yml up -d --pull never
-            DOCKER_HOST=ssh://citadel-plant docker compose -f docker-compose.plant.yml        up -d --pull never
-            (local)                         docker compose -f docker-compose.enterprise-it.yml up -d --build
+            docker save -o <file> · docker -H ssh://citadel-hmi   load -i <file>   (NIC 2 → 10.10.0.20:22)
+            docker save -o <file> · docker -H ssh://citadel-plant load -i <file>   (ProxyJump via 10.10.0.20 → 10.10.0.10:22)
+            then check that the target resolves the same sha256 digest
+                                                     │
+            docker -H ssh://citadel-plant compose -f docker-compose.plant.yml         up -d --pull never --no-build --wait
+            docker -H ssh://citadel-hmi   compose -f docker-compose.control-room.yml  up -d --pull never --no-build --wait
+            docker (local)                compose -f docker-compose.enterprise-it.yml up -d --pull never --no-build --wait
 ```
 
 `~/.ssh/config` for the runner's service account on PC #4:
@@ -140,8 +143,9 @@ Host citadel-plant
 
 Why this shape:
 - **ProxyJump keeps X1 intact:** PC #2 only ever sees SSH from `10.10.0.20`; PC #4 → PC #2 stays blocked at both ends.
-- **Image transfer, not pulls:** air-gapped Docker daemons can't reach Docker Hub/PyPI, so PC #4 pulls images by digest (the plant image is built and smoke-tested in CI and published to private `ghcr.io/<owner>/citadel-plant`) and streams them over SSH (`--pull never` on the OT side). OT nodes never see a registry.
-- **No bind-mounted host files on OT services:** with a remote `DOCKER_HOST`, bind-mount paths resolve on the *remote* PC. Configs (e.g., `mosquitto.conf`) must be baked into images.
+- **Image transfer, not pulls:** air-gapped Docker daemons can't reach Docker Hub/PyPI, so PC #4 pulls the images CI tested and published to `ghcr.io/<owner>/citadel-*` and transfers them over SSH (`--pull never` on the OT side). OT nodes never see a registry.
+- **Digests survive the air gap:** the script refuses any image without a `@sha256:` pin, and checks the digest again on the target after the load. This needs Docker's **containerd image store** on PCs #2/#3 (default on new Docker 29+ installs; check with `docker info -f '{{.DriverStatus}}'`, which must mention `containerd.snapshotter`). Images are saved by tag because an archive saved by digest has no name on the target. The archive is a file because Windows PowerShell 5.1 corrupts binary data in pipes.
+- **No bind-mounted host files on OT services:** with a remote `DOCKER_HOST`, bind-mount paths resolve on the *remote* PC. Configs are baked into images (`mosquitto.conf` → `citadel-mosquitto`); a pytest contract test enforces it.
 
 ## 7. Verification Plan (executed in US-406, Sprint 4)
 
