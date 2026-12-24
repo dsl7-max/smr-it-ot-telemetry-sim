@@ -10,6 +10,17 @@ Addresses, flows and firewall rules: [`network.md`](network.md). Everyday comman
 | #3 | `citadel-hmi` | home Wi-Fi, DHCP | Ethernet `10.10.0.20` | **None** |
 | #4 | `citadel-it` | home Wi-Fi `192.168.1.244` | Wi-Fi `192.168.1.244` + Ethernet `10.10.0.30` | Yes, Wi-Fi only |
 
+## Site layout
+
+The rig is built in two places. These are **sites**, not phases: Phases 1–4 below all happen at Site 1.
+
+- **Site 1 (now): basement office and hallway.**
+  - Basement office: PC #1 (dev) at the desk, and PC #4 (dual-NIC Enterprise IT and jump-host) in the closet nook.
+  - Adjacent hallway: PC #2 (Plant Floor) and PC #3 (34-inch curved Control Room HMI), behind the offline Netgear R8000 (`10.10.0.0/24`).
+  - PC #4's OT Ethernet port needs a cable run from the closet nook to the R8000 in the hallway. Its Wi-Fi must reach the home router from the closet, so check the signal there before Phase 1.
+- **Site 2 (optional, later): detached workshop.** Move the rig only after Gate 4 passes and the lab has run cleanly for a while. Addresses, firewall rules and SSH settings don't change. After the move, repeat Phase 3's `-VerifyOnly` checks, 4.5's smoke test and the reboot test.
+- **PC #5 (optional): executive Grafana viewer.** A browser-only PC on the home LAN; see [PC #5](#pc-5-optional-executive-grafana-viewer) at the end.
+
 **Two Windows accounts per PC.** Commands marked **[admin]** go in an elevated PowerShell (Run as Administrator). Commands marked **[citadel]** go in a normal PowerShell while signed in as `citadel`, the local *standard* user that runs Docker Desktop, receives SSH deploys and, on PC #4, runs the Actions runner.
 
 ---
@@ -409,6 +420,16 @@ $q = "powershell -NoProfile -Command (Get-Date).ToUniversalTime().ToString('HH:m
 | Healthy after an untouched reboot | | | |
 
 First live deploy (Actions run link): · Probe result: · Date:
+
+## PC #5 (optional): Executive Grafana Viewer
+
+A spare PC that shows the executive dashboards and nothing else: browser only, on the home LAN, no containers and no OT access.
+
+- [ ] Connect it to **home Wi-Fi or the home router only**. Never cable it to the R8000.
+- [ ] No firewall change is needed. PC #4 already allows Grafana port 3000 from the whole home LAN (flow F3); PC #5 must not get the PC #1-only Postgres rule.
+- [ ] Sign in to Grafana as admin from PC #1 and create a user with the **Viewer** role for PC #5 (Administration → Users and access → Users → New user). Don't use the admin account on PC #5.
+- [ ] On PC #5, open the home dashboard full screen: `http://192.168.1.244:3000/?kiosk`. Set the browser to open it at sign-in.
+- [ ] Check: the dashboard loads and refreshes, and the OT side is unreachable from PC #5. This must say **False**: `(Test-NetConnection 10.10.0.20 -Port 1883).TcpTestSucceeded`
 
 ## Troubleshooting
 

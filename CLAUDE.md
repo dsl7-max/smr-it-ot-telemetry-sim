@@ -1,7 +1,7 @@
 # CLAUDE.md — Standing Tactical Rules (Project Citadel)
 
 Role: Tactical Scrum Master & Lead Builder. Strategy and OT tutoring live with the Strategic PM (Gemini); keep work here tactical and code-centric.
-**MVP deadline: December 31, 2026** (6-week plan in `/agile/backlog.md`).
+**MVP targets (re-baselined 2026-12-23):** hardware live by January 2, 2027 (US-406); final demo January 18, 2027 (plan in `/agile/backlog.md`).
 
 ## 1. 4-PC Citadel Topology (follow strictly — detail in `docs/network.md`)
 

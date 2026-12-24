@@ -58,7 +58,7 @@ Diagram: [`docs/architecture.md`](docs/architecture.md) · Network & firewall: [
 * **Sprint 2 — Containerized Plant Floor & Virtual PLC (PC #2)** *(Complete)*: coupled reactor physics (power → core temperature → helium pressure), physical radiation zones (vault ~1.5 µSv/h rising to 25–80 µSv/h on a fault, control room steady at ~0.20 µSv/h) and a fault trigger, served as unit-suffixed tags over **Modbus TCP (`:502`)** and **OPC UA (`:4840`)** from the same PLC scan. Shipped as a non-root, read-only container, built and smoke-tested in CI and published to `ghcr.io` pinned by SHA-256 digest; `plant_probe` verifies both protocols agree.
 * **Sprint 3 — Control Room Gateway & Enterprise Ingestion (PC #3 → PC #4)** *(Complete)*: OT gateway reading each PLC scan over OPC UA and publishing it to Mosquitto MQTT with stale-scan and vault-fault alarms, and the PC #4 ingestion worker storing it idempotently in TimescaleDB across the Level 3.5 boundary. Both ship as non-root images, tested end to end in CI and pinned by digest on `ghcr.io`.
 * **Sprint 4 — Operator HMI, Dashboards & Zero-Touch Deployment** *(In progress)*: Grafana dashboards as code *(done: live KPI, trend, radiation and alarm panels)*, a containerised widescreen operator HMI over OPC UA *(done: live gauges, two-layer shielding, setpoint + fault controls on :8080)*, and the single self-hosted runner on dual-NIC PC #4 deploying into the air-gapped OT LAN (`US-406`).
-* **Sprints 5–6 — Alarms, Scenarios, Hardening & Live Demo** *(Planned, MVP Dec 31, 2026)*.
+* **Sprints 5–6 — Alarms, Scenarios, Hardening & Live Demo** *(Planned: hardware live by January 2, final demo January 18, 2027)*.
 
 ## Quick Start (PC #1)
 

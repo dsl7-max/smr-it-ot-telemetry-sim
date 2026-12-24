@@ -15,14 +15,18 @@
 
 ## 2. Topology
 
+**Physical sites.** Site 1 (now): PC #1 and PC #4 in the basement office (PC #4 in the closet nook), with PC #2, PC #3 and the offline R8000 in the adjacent hallway. Site 2 (optional, later): the detached workshop, once everything runs cleanly; the addressing and rules below don't change. Details: [`workshop-provisioning-runbook.md`](workshop-provisioning-runbook.md#site-layout).
+
 ```mermaid
 flowchart LR
     subgraph CORP["Corporate / Home ISP LAN · 192.168.1.0/24 · Internet"]
         ISP["ISP Router<br/>192.168.1.1"]
         PC1["PC #1 citadel-dev<br/>192.168.1.177 (DHCP)"]
         PC4A["PC #4 citadel-it · NIC 1<br/>192.168.1.244"]
+        PC5["PC #5 viewer (optional)<br/>browser only"]
         ISP --- PC1
         ISP --- PC4A
+        ISP --- PC5
     end
 
     GH[("github.com<br/>:443")]
@@ -52,6 +56,7 @@ flowchart LR
 | #1 | `citadel-dev` | — (Dev & CI) | Ethernet/Wi-Fi | `192.168.1.177/24` (DHCP) | `192.168.1.1` | Yes | **Create a DHCP reservation** — firewall rule on PC #4 trusts this IP for Postgres. |
 | #4 | `citadel-it` | L4 | NIC 1 — Corporate IT (Wi-Fi) | `192.168.1.244/24` (reservation on the home router) | `192.168.1.1` | Yes | GitHub runner, jump-host, Grafana for viewers. |
 | #4 | `citadel-it` | L3.5 boundary | NIC 2 — OT Ingestion | `10.10.0.30/24` static | **none (leave blank)** | No | A gateway here would create a second default route. |
+| #5 *(optional)* | any | — (Executive viewer) | Wi-Fi/Ethernet, home LAN only | `192.168.1.x` (DHCP) | `192.168.1.1` | Yes | Browser only: Grafana `http://192.168.1.244:3000` as a Viewer-role user. Covered by F3; no OT access, never cabled to the R8000. |
 | #3 | `citadel-hmi` | L2–3 | Ethernet | `10.10.0.20/24` static | `10.10.0.1` (optional) | No | Operator HMI console (:8080, local display), Mosquitto, OT gateway; FactoryTalk Optix optional later. |
 | #2 | `citadel-plant` | L0–1 | Ethernet | `10.10.0.10/24` static | `10.10.0.1` (optional) | No | Reactor simulator + Virtual PLC. |
 | — | Netgear R8000 | — | LAN | `10.10.0.1/24` | — | **No WAN** | Acts as an OT switch. |
@@ -67,7 +72,7 @@ flowchart LR
 | F1 | PC #1 `192.168.1.177` | github.com | 443/TCP | `git push` | Allow | default outbound |
 | F2 | PC #4 `192.168.1.244` | github.com | 443/TCP | Actions runner long-poll (outbound only) | Allow | default outbound |
 | F2b | PC #4 `192.168.1.244` | ghcr.io (+ `pkg-containers.githubusercontent.com`) | 443/TCP | Pull the CI-built images **by digest** (public packages, no login, outbound only) | Allow | default outbound |
-| F3 | `192.168.1.0/24` | PC #4 `192.168.1.244` | 3000/TCP | Grafana dashboards | Allow | PC #4 inbound rule |
+| F3 | `192.168.1.0/24` | PC #4 `192.168.1.244` | 3000/TCP | Grafana dashboards (PC #1, and the optional PC #5 executive viewer) | Allow | PC #4 inbound rule |
 | F4 | PC #1 `192.168.1.177` | PC #4 `192.168.1.244` | 5432/TCP | SQL from dev box | Allow | PC #4 inbound rule |
 | F5 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 1883/TCP | MQTT subscribe (L3.5 data conduit) | Allow | PC #3 inbound rule |
 | F6 | PC #4 `10.10.0.30` | PC #3 `10.10.0.20` | 22/TCP | Deploy via SSH (Docker remote) | Allow | PC #3 inbound rule |

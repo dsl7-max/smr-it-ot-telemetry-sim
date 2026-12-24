@@ -2,7 +2,7 @@
 
 > **Status: DIRECTED by Strategic PM (2026-12-03).** Priority order: US-401 → US-403 → US-402 → US-406 (dashboards live on PC #1 before the workshop PCs are unboxed).
 
-**Dates:** Dec 3 – Dec 13, 2026 (Sprint 3 closed early) · **Capacity:** ~18 h · **MVP deadline:** Dec 31, 2026
+**Dates:** Dec 3, 2026 – Jan 2, 2027 (extended for US-406 on 2026-12-23; Sprint 3 closed early) · **Capacity:** ~18 h · **Targets (re-baselined 2026-12-23):** US-406 by January 2, 2027; final demo (Sprint 6) January 18, 2027
 **Sprint Goal:** Live Citadel dashboards in Grafana (provisioned as code) fed by the full container chain, digest-pinned images proven pullable from ghcr.io with measured end-to-end latency, the Optix operator HMI on PC #3, and one `git push` deploying all three stacks to the workshop PCs.
 
 **Definition of Done (every story):** `ruff check`, `ruff format --check` and `mypy --strict` clean; pytest green; new deps pinned `==`, ≥2 weeks old and added to `constraints.txt`; docs (`architecture.md`, `network.md`) kept in sync with any port/container change.
@@ -40,8 +40,11 @@
 - [ ] *(Deferred, optional)* Optix project for the 34" curved display, versioned in `/control-room/optix/` with export/import notes
 - [ ] *(Deferred, optional)* Optix bound to the Virtual PLC over OPC UA, with setpoint and fault buttons (the containerised HMI covers both today)
 
-## US-406: Workshop Hardware Provisioning & Jump-Host CD · *5 h*
+## US-406: Workshop Hardware Provisioning & Jump-Host CD · *5 h* · target January 2, 2027
 *As the platform owner, I want the four workshop PCs wired and deployed from one `git push`.*
+
+> **Site 1 (now):** basement office (PC #1 dev; PC #4 dual-NIC Enterprise IT and jump-host in the closet nook) and the adjacent hallway (PC #2 Plant Floor and PC #3 34-inch curved Control Room HMI behind the offline R8000, `10.10.0.0/24`). Moving to the detached workshop is an optional later step, once everything runs cleanly. **Done means:** hardware provisioned, and all 5 `@sha256:` images (plant, gateway, broker, HMI, ingestion) deployed by the pipeline and verified on their PCs.
+> **PC #5 (optional):** spare PC as a read-only executive Grafana viewer on `192.168.1.0/24` (browser only, `http://192.168.1.244:3000`, no OT access, no container changes; already covered by flow F3).
 
 > **Step-by-step checklist:** [`docs/workshop-provisioning-runbook.md`](../docs/workshop-provisioning-runbook.md) (Windows prep → R8000 cutover → firewall → runner and live smoke test).
 
@@ -74,3 +77,4 @@ The PM's numbering replaces the backlog's Sprint 4 list: old US-403 (Grafana) is
 - **2026-12-12 (Session 3):** After the PM pivot (Rockwell download-portal sign-in defect, ticket open), US-402 shipped as a containerised widescreen operator HMI (`control-room/hmi`, :8080) with OPC UA reads, setpoint writes (showing the PLC's `BadOutOfRange`) and `TriggerFault`/`ClearFault`, verified live on PC #1, smoke-tested in CI and pinned as `HMI_IMAGE` `sha-2515e21@sha256:fe9b…` (CI green on `2515e21`; the first run's ghcr push failed transiently). Next: US-406 (workshop hardware and jump-host CD), with FactoryTalk Optix as an optional later OPC UA client.
 - **2026-12-12 (Session 4):** Built the software half of US-406: CI-published digests now flow straight to a single PC #4 deploy job running `deploy/deploy-stack.ps1`, the broker config is baked into `citadel-mosquitto`, and a rehearsal into an isolated Docker daemon showed that the planned save-by-digest flow loses the image name (fixed by saving by tag and re-checking the digest); CI green on `43fb158` at the second attempt (the first stopped at the ghcr.io publish step) and `BROKER_IMAGE` pinned to `sha-43fb158@sha256:11b5…`. Next: hardware (R8000, static IPs, firewall, SSH keys, PC #4 runner), then set `RUNNERS_READY=true`.
 - **2026-12-12 (Session 4, cont.):** Wrote `docs/workshop-provisioning-runbook.md`, a four-phase gated checklist for bringing PCs #2, #3 and #4 from long-term storage to the first live deploy (Docker Desktop with auto-login chosen for the OT PCs, per the PM). Next: run Phase 1 on the three PCs and fill in the runbook's evidence table; time sync for the air-gapped PCs is an open decision for the PM.
+- **2026-12-23 (Session 5):** Re-baselined per the PM: US-406 targets January 2, 2027 and the final demo January 18, 2027, Site 1 is the basement office and hallway (the workshop move is optional), an optional PC #5 executive Grafana viewer was added, and Sprint 5 was drafted with US-506 and US-507. Next: assign PCs #2–#5 from their specs and start runbook Phase 1.

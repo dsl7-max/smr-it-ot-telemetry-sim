@@ -19,3 +19,6 @@ deploy/.env
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local scratch (spec screenshots etc.), never committed
+.tmp/

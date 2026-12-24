@@ -1,4 +1,4 @@
-# Citadel Living Backlog — 6-Week MVP (MVP deadline: Thursday, December 31, 2026)
+# Citadel Living Backlog — MVP (re-baselined 2026-12-23: hardware live by January 2, final demo January 18, 2027)
 
 **Budget:** ~100 hours part-time ≈ 16–17 h/week. Sprints are one calendar week.
 **MVP definition:** A live `git push` from PC #1 tests and deploys to all 3 execution PCs; reactor telemetry flows PC #2 → PC #3 (HMI + MQTT) → L3.5 firewall → PC #4 (TimescaleDB + Grafana).
@@ -8,9 +8,9 @@
 | 1 | Nov 21 – Nov 29 | Foundation, Topology & Pipeline | ✅ Closed Nov 23 — see `sprint-01.md` |
 | 2 | Nov 30 – Dec 6 | Citadel Plant Floor: Simulator + Virtual PLC | ✅ Closed Nov 23 — see `sprint-02.md` |
 | 3 | Dec 7 – Dec 13 | Control Room Gateway + MQTT → Enterprise Ingestion | below |
-| 4 | Dec 14 – Dec 20 | FactoryTalk Optix HMI + Grafana Dashboards | below |
-| 5 | Dec 21 – Dec 27 | Alarms, Scenarios & Hardening (holiday-light week) | below |
-| 6 | Dec 28 – Dec 31 | Polish & Live Demo | below |
+| 4 | Dec 3 – Jan 2, 2027 | Operator HMI, Grafana Dashboards & Hardware Rollout | extended for US-406 — see `sprint-04.md` |
+| 5 | Jan 3 – Jan 10, 2027 | Verification Drills & Hardening (light: day-job deadline Jan 7) | see `sprint-05.md` |
+| 6 | Jan 11 – Jan 18, 2027 | Polish, Live Demo & Portfolio Wrap-up | below |
 
 ---
 
@@ -36,7 +36,7 @@
 - [ ] **US-402** Optix project files versioned in repo (`/control-room/optix/`) with export/import notes.
 - [ ] **US-403** Grafana provisioned as code (datasource + dashboards JSON in `/deploy/grafana/`): exec KPI view, trends, uptime.
 - [ ] **US-404** End-to-end latency check (sim value change → Grafana) documented.
-- [ ] **US-406** *(carried from Sprint 1 US-104/US-105)* **PC #4 dual-NIC jump-host deployment + live network verification.** PCs #2/#3 are air-gapped and cannot host runners, so PC #4 is the single deploy point (see `docs/network.md` §6):
+- [ ] **US-406** *(carried from Sprint 1 US-104/US-105; **target January 2, 2027**: hardware provisioned and all 5 `@sha256:` images deployed and verified)* **PC #4 dual-NIC jump-host deployment + live network verification.** PCs #2/#3 are air-gapped and cannot host runners, so PC #4 is the single deploy point (see `docs/network.md` §6):
   - [ ] Apply `deploy/setup-firewall.ps1` on PC #2 (`Plant`), PC #3 (`ControlRoom`), PC #4 (`EnterpriseIT`); `-VerifyOnly` all PASS
   - [ ] Run and record the `docs/network.md` §7 verification matrix (incl. negative checks PC #4 ↛ PC #2, host and in-container)
   - [x] Public repo + self-hosted runner guard: **Settings → Actions → General → "Require approval for all outside collaborators"** enabled for fork PR workflows (2026-11-30); repo stays public by choice, so the `deploy` job must keep skipping `pull_request` events and running only on `main`
@@ -57,9 +57,11 @@
 - [ ] **US-502** Scenario injector: "helium leak", "loss of flow" triggerable from CLI/HMI (vault radiation spike delivered early in US-201).
 - [ ] **US-503** Mosquitto auth (password file), OPC UA `Basic256Sha256` Sign&Encrypt with certificates, non-default DB/Grafana credentials via secrets.
 - [ ] **US-504** Container healthchecks + `restart: unless-stopped` verified across reboot of each PC.
+- [ ] **US-506** Level 3.5 backpressure and zero-loss replay drill (detail in `sprint-05.md`).
+- [ ] **US-507** Campaign traceability: `test_campaigns` table with the five image digests, plus a CLI exporter (detail in `sprint-05.md`).
 - [x] **US-505** Pipeline: add lint (ruff) + type check (mypy) gates ("no tests" tolerance already removed in Sprint 1). *Pulled forward 2026-11-30:* `ruff check` + `ruff format --check` + `mypy --strict` (asyncua treated as untyped at the boundary) run before pytest in CI; `ruff==0.17.5`, `mypy==2.4.1`, lock regenerated (`librt` held at 0.16.0 by the 2-week rule).
 
-## Sprint 6 — Polish & Live Demo (deadline Dec 31)
+## Sprint 6 — Polish & Live Demo (final demo and portfolio wrap-up: January 18, 2027)
 - [ ] **US-601** Demo script (`/docs/demo-script.md`): live `git push` on PC #1 shown as CI/CD kickoff screen → Actions run → visible change on PC #2, PC #3 HMI, and PC #4 Grafana; timed run-of-show with fallback steps.
 - [ ] **US-602** Full dress rehearsal across all 4 PCs; issues logged and fixed.
 - [ ] **US-603** README + architecture final pass; screenshots/GIFs of each screen.
